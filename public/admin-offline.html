@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FAF6EF" />
+    <title>لا يوجد اتصال · Mery's LotuS</title>
+    <style>
+      /* Self-contained: this page is shown when nothing else can be loaded.
+         Colors copy the tokens in src/app/globals.css. */
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #faf6ef;
+        color: #2e2a28;
+        font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
+        line-height: 1.7;
+        text-align: center;
+      }
+      svg { width: 96px; height: 96px; margin-bottom: 16px; color: #c98b8f; }
+      h1 { font-size: 24px; font-weight: 600; line-height: 1.4; }
+      p { max-width: 36ch; margin-top: 4px; color: #6b605a; }
+      button {
+        min-height: 48px;
+        margin-top: 24px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 12px;
+        background: #96485a;
+        color: #fffdf9;
+        font-family: inherit;
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 1.7;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:hover { background: #833b4c; }
+      button:active { background: #70303f; }
+      button:focus-visible { outline: 2px solid #96485a; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path vector-effect="non-scaling-stroke" d="M24 9C28.6 14 30.6 19 30.6 23.8C30.6 29.4 28 33.6 24 36C20 33.6 17.4 29.4 17.4 23.8C17.4 19 19.4 14 24 9ZM24 36C15.6 35.6 10 28.6 10 17.2C13.6 17.9 16.4 19.6 18.4 22M24 36C32.4 35.6 38 28.6 38 17.2C34.4 17.9 31.6 19.6 29.6 22M24 36C16.2 40.6 7.6 37.4 3 28.2C6.4 27 9.4 26.9 12.2 27.6M24 36C31.8 40.6 40.4 37.4 45 28.2C41.6 27 38.6 26.9 35.8 27.6" />
+    </svg>
+    <h1>لا يوجد اتصال بالإنترنت</h1>
+    <p>تعذّر فتح هذه الصفحة. تحققي من اتصال الإنترنت ثم أعيدي المحاولة.</p>
+    <button type="button" onclick="location.reload()">إعادة المحاولة</button>
+  </body>
+</html>

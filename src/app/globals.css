@@ -1,0 +1,257 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+:root {
+  color-scheme: light;
+
+  --background: #FAF6EF;
+  --foreground: #2E2A28;
+  --card: #FFFDF9;
+  --card-foreground: #2E2A28;
+  --popover: #FFFDF9;
+  --popover-foreground: #2E2A28;
+
+  --primary: #96485A;
+  --primary-foreground: #FFFDF9;
+  --primary-hover: #833B4C;
+  --primary-active: #70303F;
+  --secondary: #DEE6D5;
+  --secondary-foreground: #34472C;
+  --muted: #F2EBE0;
+  --muted-foreground: #6B605A;
+  --accent: #F6E3E3;
+  --accent-foreground: #6F2F3E;
+  --rose: #C98B8F;
+  --sage: #9DAE8E;
+
+  --destructive: #A82A14;
+  --destructive-foreground: #FFFDF9;
+  --destructive-soft: #F9E0DA;
+  --destructive-soft-foreground: #8C2410;
+  --success: #2C6642;
+  --success-soft: #DFECDD;
+  --success-soft-foreground: #245536;
+  --warning: #80520A;
+  --warning-soft: #F9EBC6;
+  --warning-soft-foreground: #73480A;
+  --info: #245A80;
+  --info-soft: #DFEBF5;
+  --info-soft-foreground: #1D4E75;
+
+  --border: #E4D9CA;
+  --input: #8F8172;
+  --ring: #96485A;
+
+  --status-new: #DFEBF5;
+  --status-new-foreground: #1D4E75;
+  --status-new-border: #B4CDE3;
+  --status-awaiting: #F9EBC6;
+  --status-awaiting-foreground: #73480A;
+  --status-awaiting-border: #E6CC85;
+  --status-confirmed: #D9EEE9;
+  --status-confirmed-foreground: #145A50;
+  --status-confirmed-border: #A9D3C9;
+  --status-production: #F7E1E5;
+  --status-production-foreground: #843348;
+  --status-production-border: #E5B7C0;
+  --status-ready: #E4ECD2;
+  --status-ready-foreground: #3F5618;
+  --status-ready-border: #C2D29C;
+  --status-shipped: #EAE4F5;
+  --status-shipped-foreground: #523A82;
+  --status-shipped-border: #CABDE5;
+  --status-delivered: #2C6642;
+  --status-delivered-foreground: #FFFDF9;
+  --status-delivered-border: #2C6642;
+  --status-cancelled: #ECE7E2;
+  --status-cancelled-foreground: #574F49;
+  --status-cancelled-border: #D3CAC1;
+  --status-returned: #FFFDF9;
+  --status-returned-foreground: #8C2410;
+  --status-returned-border: #A82A14;
+
+  --chart-1: #A8485F;
+  --chart-2: #C98F22;
+  --chart-3: #2F6AA8;
+  --chart-4: #4F7A32;
+  --chart-5: #5E3F8C;
+  --chart-6: #1A9C8A;
+  --chart-other: #8F847A;
+  --chart-income: #3F6B2A;
+  --chart-expense: #C9707F;
+  --chart-profit: #31619E;
+  --chart-grid: #E4D9CA;
+
+  --sidebar: #F2EBE0;
+  --sidebar-foreground: #2E2A28;
+  --sidebar-primary: #96485A;
+  --sidebar-primary-foreground: #FFFDF9;
+  --sidebar-accent: #F6E3E3;
+  --sidebar-accent-foreground: #6F2F3E;
+  --sidebar-border: #E4D9CA;
+  --sidebar-ring: #96485A;
+
+  --radius: 0.75rem;
+
+  --elevation-raised: 0 1px 2px rgb(74 48 32 / 0.08), 0 4px 12px rgb(74 48 32 / 0.08);
+  --elevation-bar: 0 -4px 16px rgb(74 48 32 / 0.08);
+  --elevation-overlay: 0 4px 8px rgb(74 48 32 / 0.08), 0 16px 40px rgb(74 48 32 / 0.16);
+
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+
+  --tabbar-height: 4rem;
+}
+
+@theme inline {
+  --font-sans: var(--font-plex-arabic), system-ui, sans-serif;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.6;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.65;
+  --text-base: 1rem;
+  --text-base--line-height: 1.7;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.6;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.5;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.4;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 1.35;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --shadow-raised: var(--elevation-raised);
+  --shadow-bar: var(--elevation-bar);
+  --shadow-overlay: var(--elevation-overlay);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-rose: var(--rose);
+  --color-sage: var(--sage);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-status-new: var(--status-new);
+  --color-status-new-foreground: var(--status-new-foreground);
+  --color-status-new-border: var(--status-new-border);
+  --color-status-awaiting: var(--status-awaiting);
+  --color-status-awaiting-foreground: var(--status-awaiting-foreground);
+  --color-status-awaiting-border: var(--status-awaiting-border);
+  --color-status-confirmed: var(--status-confirmed);
+  --color-status-confirmed-foreground: var(--status-confirmed-foreground);
+  --color-status-confirmed-border: var(--status-confirmed-border);
+  --color-status-production: var(--status-production);
+  --color-status-production-foreground: var(--status-production-foreground);
+  --color-status-production-border: var(--status-production-border);
+  --color-status-ready: var(--status-ready);
+  --color-status-ready-foreground: var(--status-ready-foreground);
+  --color-status-ready-border: var(--status-ready-border);
+  --color-status-shipped: var(--status-shipped);
+  --color-status-shipped-foreground: var(--status-shipped-foreground);
+  --color-status-shipped-border: var(--status-shipped-border);
+  --color-status-delivered: var(--status-delivered);
+  --color-status-delivered-foreground: var(--status-delivered-foreground);
+  --color-status-delivered-border: var(--status-delivered-border);
+  --color-status-cancelled: var(--status-cancelled);
+  --color-status-cancelled-foreground: var(--status-cancelled-foreground);
+  --color-status-cancelled-border: var(--status-cancelled-border);
+  --color-status-returned: var(--status-returned);
+  --color-status-returned-foreground: var(--status-returned-foreground);
+  --color-status-returned-border: var(--status-returned-border);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-other: var(--chart-other);
+  --color-chart-income: var(--chart-income);
+  --color-chart-expense: var(--chart-expense);
+  --color-chart-profit: var(--chart-profit);
+  --color-chart-grid: var(--chart-grid);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    caret-color: var(--primary);
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  a { text-underline-offset: 0.25em; }
+  ::selection { background: var(--accent); color: var(--accent-foreground); }
+  /* Keeps focused fields above the admin bottom tab bar (below lg). */
+  @media (width < 64rem) {
+    html:has([data-slot="admin-tabbar"]) {
+      scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 1rem);
+    }
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button, a, [role="button"] { touch-action: manipulation; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    /* A busy cue must stay a cue: the spinner keeps turning, slowly. */
+    .animate-spin {
+      animation-duration: 2s !important;
+      animation-iteration-count: infinite !important;
+    }
+  }
+}
