@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/components/order/file-upload.tsx"
+        ],
+        "createdAt": "2026-11-29T16:14:21.375Z",
+        "reason": "agent: false positive, src is a local object URL assigned in the img ref callback and only rendered when a previewable file exists"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/admin-offline.html"
+        ],
+        "createdAt": "2026-11-29T16:30:41.488Z",
+        "reason": "agent: ivory/cream base is required by CLAUDE.md and docs/DESIGN.md (background #FAF6EF)"
+      }
+    ]
+  }
+}

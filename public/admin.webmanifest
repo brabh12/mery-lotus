@@ -1,0 +1,23 @@
+{
+  "id": "/admin",
+  "name": "Mery's LotuS — الإدارة",
+  "short_name": "Mery's LotuS",
+  "description": "إدارة متجر مريم",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#FAF6EF",
+  "background_color": "#FAF6EF",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
