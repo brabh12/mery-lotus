@@ -4,8 +4,18 @@
 export const UPLOAD_BUCKET = "order-uploads"
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-export const UPLOAD_KINDS = ["deposit_receipt", "reference"] as const
+// request_photo: the pictures of a photo request (a product seen on Instagram or elsewhere).
+export const UPLOAD_KINDS = ["deposit_receipt", "reference", "request_photo"] as const
 export type UploadKind = (typeof UPLOAD_KINDS)[number]
+
+// Files of each kind one order may carry. The server action enforces it when signing uploads.
+export const MAX_REQUEST_PHOTOS = 3
+export const UPLOAD_LIMITS: Record<UploadKind, number> = {
+  deposit_receipt: 1,
+  reference: 1,
+  request_photo: MAX_REQUEST_PHOTOS,
+}
+export const MAX_UPLOADS_PER_ORDER = Object.values(UPLOAD_LIMITS).reduce((a, b) => a + b, 0)
 
 const EXTENSION_BY_TYPE: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -26,10 +36,13 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
   pdf: "application/pdf",
 }
 
-// A receipt may be a screenshot, a photo or a PDF; a reference is always a picture.
+const IMAGES = "image/jpeg,image/png,image/webp,image/heic,image/heif"
+
+// A receipt may be a screenshot, a photo or a PDF; the others are always pictures.
 export const ACCEPT_BY_KIND: Record<UploadKind, string> = {
-  deposit_receipt: "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf",
-  reference: "image/jpeg,image/png,image/webp,image/heic,image/heif",
+  deposit_receipt: `${IMAGES},application/pdf`,
+  reference: IMAGES,
+  request_photo: IMAGES,
 }
 
 export function isAllowedUploadType(kind: UploadKind, type: string): boolean {

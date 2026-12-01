@@ -3,14 +3,16 @@ import { cn } from "@/lib/utils"
 export const STEP_NAMES = ["المنتجات", "معلوماتكِ", "الملخّص"] as const
 export type Step = 1 | 2 | 3
 
-export function StepProgress({ step }: { step: Step }) {
+// `first` renames step 1 (the photo step when the form offers photos only).
+export function StepProgress({ step, first }: { step: Step; first?: string }) {
+  const names = [first ?? STEP_NAMES[0], STEP_NAMES[1], STEP_NAMES[2]]
   return (
     <nav aria-label="مراحل الطلبية">
       <p className="sr-only" aria-live="polite">
-        الخطوة <bdi dir="ltr">{step}</bdi> من <bdi dir="ltr">3</bdi>: {STEP_NAMES[step - 1]}
+        الخطوة <bdi dir="ltr">{step}</bdi> من <bdi dir="ltr">3</bdi>: {names[step - 1]}
       </p>
       <ol className="grid grid-cols-3 gap-2">
-        {STEP_NAMES.map((name, index) => {
+        {names.map((name, index) => {
           const number = index + 1
           return (
             <li

@@ -17,6 +17,8 @@ const storedSchema = z.object({
   values: z.object({
     idempotency_key: z.string().check(z.minLength(8), z.maxLength(100)),
     items: z.array(orderLineSchema),
+    // Optional: drafts saved before photo requests existed have none.
+    photo_request: z.optional(z.nullable(z.object({ description: z.string() }))),
     customer: z.object({ name: z.string(), phone: z.string(), instagram: z.string() }),
     delivery: z.object({
       wilaya_code: z.nullable(z.int()),
@@ -43,6 +45,7 @@ export function blankOrder(idempotencyKey = ""): OrderValues {
   return {
     idempotency_key: idempotencyKey,
     items: [],
+    photo_request: null,
     customer: { name: "", phone: "", instagram: "" },
     delivery: {
       wilaya_code: null,
@@ -68,24 +71,32 @@ export function loadDraft(catalog: PublicCatalog): { values: OrderValues; step: 
       localStorage.removeItem(KEY)
       return null
     }
-    const { values, step } = parsed.data
+    const { values: stored, step } = parsed.data
+    const values: OrderValues = { ...stored, photo_request: stored.photo_request ?? null }
     values.items = pruneLines(values.items, catalog.products)
+    // The photos themselves are never saved: a restored request waits for them on step 1.
+    if (!catalog.settings?.photo_requests_enabled) values.photo_request = null
+    // An untouched request from the photo-only form means nothing once products are shown.
+    if (catalog.products.length > 0 && !values.photo_request?.description.trim()) {
+      values.photo_request = null
+    }
     if (!catalog.wilayas.some((w) => w.code === values.delivery.wilaya_code)) {
       values.delivery = blankOrder().delivery
     }
     if (values.wedding.event_date && values.wedding.event_date <= catalog.today) {
       values.wedding.event_date = ""
     }
-    return { values, step: values.items.length ? step : 1 }
+    return { values, step: values.items.length && !values.photo_request ? step : 1 }
   } catch {
     return null // storage blocked or corrupt: start empty
   }
 }
 
 // An order with nothing in it is not worth restoring.
-function isEmpty({ items, customer, delivery, notes }: OrderValues): boolean {
+function isEmpty({ items, photo_request, customer, delivery, notes }: OrderValues): boolean {
   return (
     items.length === 0 &&
+    !photo_request?.description &&
     !customer.name &&
     !customer.phone &&
     delivery.wilaya_code === null &&

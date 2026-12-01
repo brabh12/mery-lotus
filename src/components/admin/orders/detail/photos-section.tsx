@@ -20,7 +20,7 @@ import { outlineButton } from "@/components/order/ui"
 import { Button } from "@/components/ui/button"
 import { formatNumber } from "@/lib/format"
 import { formatDate } from "@/lib/format-date"
-import { ATTACHMENT_KINDS, isAttachmentKind, type AttachmentKind } from "@/lib/orders/status"
+import { ATTACHMENT_KINDS, ATTACHMENT_LABELS, type AttachmentKind } from "@/lib/orders/status"
 import type { OrderAttachment } from "@/lib/orders/types"
 import { ACCEPT_BY_KIND, MAX_UPLOAD_BYTES, uploadMimeType } from "@/lib/uploads"
 import { cn } from "@/lib/utils"
@@ -77,9 +77,8 @@ export function PhotosSection({ attachments }: { attachments: OrderAttachment[] 
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {attachments.map((attachment) => {
-            const label = isAttachmentKind(attachment.kind)
-              ? ATTACHMENT_KINDS[attachment.kind]
-              : "ملف"
+            const label =
+              ATTACHMENT_LABELS[attachment.kind as keyof typeof ATTACHMENT_LABELS] ?? "ملف"
             const day = formatDate(attachment.created_at, "d MMMM")
             const preview = attachment.url && PREVIEW.test(attachment.path)
             return (

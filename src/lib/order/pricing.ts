@@ -21,6 +21,7 @@ export type Cart = {
   hasPriced: boolean
   isWedding: boolean
   maxPrepDays: number
+  hasPhotoRequest: boolean
 }
 
 export function lineKey(line: { product_id: string; option_ids: string[] }): string {
@@ -60,6 +61,7 @@ export function buildCart(lines: OrderLineValues[], products: CatalogProduct[]):
     hasPriced: false,
     isWedding: false,
     maxPrepDays: 0,
+    hasPhotoRequest: false,
   }
   lines.forEach((line, index) => {
     const product = products.find((p) => p.id === line.product_id)
@@ -86,6 +88,19 @@ export function buildCart(lines: OrderLineValues[], products: CatalogProduct[]):
 }
 
 type Settings = NonNullable<PublicCatalog["settings"]>
+
+// A photo request counts as one piece priced later (create_order adds it as a free quote line
+// ready after the shop's default preparation time).
+export function withPhotoRequest(cart: Cart, active: boolean, settings: Settings): Cart {
+  if (!active) return cart
+  return {
+    ...cart,
+    count: cart.count + 1,
+    hasQuote: true,
+    hasPhotoRequest: true,
+    maxPrepDays: Math.max(cart.maxPrepDays, settings.default_prep_days),
+  }
+}
 
 export function estimateDeposit(settings: Settings, cart: Cart): number {
   const due =

@@ -21,6 +21,15 @@ import { confirmUploads, fetchDeliveryQuote, submitOrder, type SubmitResult } fr
 import { Money } from "@/components/money"
 import { BrandHeader } from "@/components/order/brand-header"
 import { blankOrder, clearDraft, freshOrder, loadDraft, saveDraft } from "@/components/order/draft"
+import {
+  focusFirstError,
+  PHOTO_REQUEST_NAME,
+  PhotoRequestCard,
+  PhotoRequestFields,
+  PhotoRequestSheet,
+  photoRequestErrors,
+  type PhotoRequestErrors,
+} from "@/components/order/photo-request"
 import { problemFor, type Problem, type ProblemReason } from "@/components/order/problems"
 import { ProductGrid } from "@/components/order/product-grid"
 import type { ProductSelection } from "@/components/order/product-sheet"
@@ -29,7 +38,14 @@ import { primaryButton, textButton } from "@/components/order/ui"
 import { uploadFile } from "@/components/order/upload-file"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { buildCart, estimateDeposit, estimateReadyDate, lineKey, pruneLines } from "@/lib/order/pricing"
+import {
+  buildCart,
+  estimateDeposit,
+  estimateReadyDate,
+  lineKey,
+  pruneLines,
+  withPhotoRequest,
+} from "@/lib/order/pricing"
 import { countPieces } from "@/lib/order/text"
 import { useShopToday } from "@/lib/order/use-shop-today"
 import type { DeliveryQuote, PublicCatalog } from "@/lib/rpc-types"
@@ -73,7 +89,11 @@ const StepSummary = dynamic(() => loadStepSummary().then((m) => m.StepSummary), 
 const TITLES = ["ماذا تودّين أن تطلبي؟", "معلوماتكِ", "مراجعة الطلبية"] as const
 
 type Catalog = PublicCatalog & { settings: NonNullable<PublicCatalog["settings"]> }
-type Sending = { phase: "order" } | { phase: "upload"; progress: number } | { phase: "done"; href: string } | null
+type Sending =
+  | { phase: "order" }
+  | { phase: "upload"; progress: number; files: number }
+  | { phase: "done"; href: string }
+  | null
 type Sheet = { productId: string; editKey: string | null; open: boolean; seq: number }
 
 // Summary values are watched here so that typing on step 2 does not re-render the whole form.
@@ -105,7 +125,15 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
   const eventDate = useWatch({ control, name: "wedding.event_date" })
   const wilayaCode = useWatch({ control, name: "delivery.wilaya_code" })
   const deliveryType = useWatch({ control, name: "delivery.type" })
-  const cart = buildCart(items, catalog.products)
+  const photoRequest = useWatch({ control, name: "photo_request" })
+  const photosOn = catalog.settings.photo_requests_enabled
+  // No product to show (catalog hidden or empty): step 1 is the photo request itself.
+  const photoOnly = photosOn && catalog.products.length === 0
+  const cart = withPhotoRequest(
+    buildCart(items, catalog.products),
+    photoRequest !== null,
+    catalog.settings
+  )
 
   const [step, setStep] = useState<Step>(1)
   const [ready, setReady] = useState(false) // the saved draft has been restored
@@ -114,6 +142,9 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
   const [cartOpen, setCartOpen] = useState(false)
   const [cartUsed, setCartUsed] = useState(false) // the cart sheet exists once asked for
   const [reference, setReference] = useState<File | null>(null)
+  const [photos, setPhotos] = useState<File[]>([])
+  const [photoErrors, setPhotoErrors] = useState<PhotoRequestErrors>({})
+  const [photoSheet, setPhotoSheet] = useState<{ open: boolean; seq: number } | null>(null)
   const [receipt, setReceipt] = useState<File | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -146,9 +177,10 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
       customerSchema.safeParse(values.customer).success &&
       deliverySchema.safeParse(values.delivery).success
     if (target === 3 && !detailsValid) target = 2
+    if (photoOnly && values.photo_request === null) values.photo_request = { description: "" }
     form.reset(values)
     showStep(target)
-    setRestored(draft !== null && values.items.length > 0)
+    setRestored(draft !== null && (values.items.length > 0 || !!values.photo_request?.description))
     setReady(true)
   })
 
@@ -173,14 +205,31 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     if (kept.length !== current.length) form.setValue("items", kept)
   }, [catalog.products, ready, form])
 
+  // A refreshed catalog may also switch photo requests on or off, or hide the products.
+  useEffect(() => {
+    if (!ready) return
+    const request = form.getValues("photo_request")
+    // Photos left in memory are ignored without a request (the sheet starts empty).
+    // An untouched request left over from the photo-only form is not a request.
+    const blank = !!request && !request.description.trim() && photos.length === 0
+    if ((!photosOn && request) || (!photoOnly && blank)) {
+      form.setValue("photo_request", null)
+    } else if (photoOnly && !request) {
+      form.setValue("photo_request", { description: "" })
+    }
+  }, [photosOn, photoOnly, ready, form, photos.length])
+
   useLayoutEffect(
     () => () => {
       setSheet(null)
+      setPhotoSheet(null)
       setCartOpen(false)
       if (!finished.current) return
       setSending(null)
       setReceipt(null)
       setReference(null)
+      setPhotos([])
+      setPhotoErrors({})
       setProblem(null)
       setAttempt(0)
     },
@@ -193,6 +242,7 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
       const saved = (event.state as { mlStep?: unknown } | null)?.mlStep
       showStep(saved === 2 || saved === 3 ? saved : 1)
       setSheet(null)
+      setPhotoSheet(null)
       setCartOpen(false)
     }
     window.addEventListener("popstate", onPopState)
@@ -303,6 +353,26 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     })
   }
 
+  function openPhotoSheet() {
+    setCartOpen(false)
+    setPhotoSheet((previous) => ({ open: true, seq: (previous?.seq ?? 0) + 1 }))
+  }
+
+  function removePhotoRequest() {
+    const previous = { request: form.getValues("photo_request"), photos }
+    form.setValue("photo_request", null, { shouldDirty: true })
+    setPhotos([])
+    toast("حُذف طلب الصورة من طلبيتكِ.", {
+      action: {
+        label: "تراجع",
+        onClick: () => {
+          form.setValue("photo_request", previous.request, { shouldDirty: true })
+          setPhotos(previous.photos)
+        },
+      },
+    })
+  }
+
   // Adds a line, or replaces the one being edited; identical choices share one line.
   function placeLine(line: OrderLineValues, replacing: string | null) {
     const current = form.getValues("items")
@@ -315,7 +385,7 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
           i === twin ? { ...l, qty: Math.min(MAX_QTY, l.qty + line.qty) } : l
         )
       )
-    } else if (rest.length >= MAX_LINES) {
+    } else if (rest.length >= MAX_LINES - (form.getValues("photo_request") ? 1 : 0)) {
       toast.error("بلغتِ الحد الأقصى من المنتجات في طلبية واحدة.")
     } else {
       const at = replaced >= 0 ? replaced : rest.length
@@ -351,10 +421,14 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
 
   function startOver() {
     const previous = form.getValues()
-    form.reset(freshOrder())
+    const fresh = freshOrder()
+    if (photoOnly) fresh.photo_request = { description: "" }
+    form.reset(fresh)
     clearDraft()
     setReference(null)
     setReceipt(null)
+    setPhotos([])
+    setPhotoErrors({})
     showStep(1)
     toast("بدأنا طلبية جديدة.", {
       action: {
@@ -377,9 +451,17 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
 
   async function send(): Promise<void> {
     const values = form.getValues()
+    // A photo request travels with its photos (a restored draft has lost them).
+    if (values.photo_request && photos.length === 0) {
+      goTo(1)
+      return void checkPhotoRequest()
+    }
     const files: { kind: UploadKind; file: File }[] = []
     if (deposit > 0 && receipt) files.push({ kind: "deposit_receipt", file: receipt })
     if (cart.isWedding && reference) files.push({ kind: "reference", file: reference })
+    if (values.photo_request) {
+      for (const file of photos) files.push({ kind: "request_photo", file })
+    }
 
     setSending({ phase: "order" })
     let result: SubmitResult
@@ -400,11 +482,15 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
 
     // The order is saved. A file that fails now is asked for again on WhatsApp.
     const sent: { kind: UploadKind; path: string }[] = []
-    for (const [index, target] of result.uploads.entries()) {
-      const entry = files.find((f) => f.kind === target.kind)
-      if (!entry) continue
+    for (const [position, target] of result.uploads.entries()) {
+      const entry = files[target.index]
+      if (!entry || entry.kind !== target.kind) continue
       const ok = await uploadFile(target.url, entry.file, uploadMimeType(entry.file), (done) =>
-        setSending({ phase: "upload", progress: (index + done) / result.uploads.length })
+        setSending({
+          phase: "upload",
+          progress: (position + done) / result.uploads.length,
+          files: result.uploads.length,
+        })
       )
       if (ok) sent.push({ kind: target.kind, path: target.path })
     }
@@ -418,9 +504,34 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     finished.current = true
     clearDraft()
     const failed = confirmed.length < files.length ? "&upload=failed" : ""
-    const href = `/order/success?ref=${encodeURIComponent(result.ref)}${failed}`
+    // Lets the success page tell when only some of the photos arrived.
+    const sentPhotos = values.photo_request ? `&photos=${photos.length}` : ""
+    const href = `/order/success?ref=${encodeURIComponent(result.ref)}${failed}${sentPhotos}`
     setSending({ phase: "done", href })
     router.replace(href)
+  }
+
+  function photoRequestReady(): boolean {
+    const request = form.getValues("photo_request")
+    if (!request) return true
+    const found = photoRequestErrors(request.description, photos)
+    return !found.photos && !found.description
+  }
+
+  // True when the photo request (if any) is complete. Otherwise shows what is missing: inline
+  // when it is the whole step, in its sheet when the catalog is shown.
+  function checkPhotoRequest(): boolean {
+    const request = form.getValues("photo_request")
+    if (!request) return true
+    const found = photoRequestErrors(request.description, photos)
+    if (!found.photos && !found.description) return true
+    if (photoOnly) {
+      setPhotoErrors(found)
+      requestAnimationFrame(() => focusFirstError("photo-request", found))
+    } else {
+      openPhotoSheet()
+    }
+    return false
   }
 
   async function next() {
@@ -429,6 +540,7 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     // Wedding orders need the event date before anything else.
     const undated = !eventDate && cart.lines.find((line) => line.product.is_wedding)
     if (shown === 1) {
+      if (!checkPhotoRequest()) return
       if (undated) openSheet(undated.product.id, undated.key)
       else goTo(2)
       return
@@ -437,6 +549,12 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     busy.current = true
     try {
       if (shown === 2) {
+        // Back / forward can reach this step after a reload lost the photos.
+        if (!photoRequestReady()) {
+          goTo(1)
+          checkPhotoRequest()
+          return
+        }
         if (await form.trigger(["customer", "delivery", "notes"])) {
           setAttempt(0)
           goTo(3)
@@ -451,7 +569,10 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
         return
       }
       await form.handleSubmit(send, (errors) => {
-        if (errors.items) goTo(1)
+        if (errors.items || errors.photo_request) {
+          goTo(1)
+          checkPhotoRequest()
+        }
         else {
           setAttempt((n) => n + 1)
           goTo(2)
@@ -493,7 +614,7 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
           </div>
         )}
 
-        <StepProgress step={shown} />
+        <StepProgress step={shown} first={photoOnly ? "الصورة" : undefined} />
 
         <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
           {TITLES[shown - 1]}
@@ -528,7 +649,36 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
           </div>
         )}
 
-        {shown === 1 && (
+        {shown === 1 && photoOnly && photoRequest && (
+          <section aria-label="طلب بالصورة" className="-mt-2 flex flex-col gap-5">
+            <p className="text-muted-foreground">
+              أرسلي صورة المنتج الذي أعجبكِ مع وصف قصير، ونرسل لكِ سعره قبل التحضير.
+            </p>
+            <PhotoRequestFields
+              idPrefix="photo-request"
+              description={photoRequest.description}
+              photos={photos}
+              errors={photoErrors}
+              onDescription={(description) => {
+                form.setValue("photo_request", { description }, { shouldDirty: true })
+                setPhotoErrors((current) => ({ ...current, description: undefined }))
+              }}
+              onPhotos={(next) => {
+                setPhotos(next)
+                setPhotoErrors((current) => ({ ...current, photos: undefined }))
+              }}
+            />
+          </section>
+        )}
+        {shown === 1 && !photoOnly && photosOn && (
+          <PhotoRequestCard
+            request={photoRequest}
+            photos={photos}
+            onOpen={openPhotoSheet}
+            onRemove={removePhotoRequest}
+          />
+        )}
+        {shown === 1 && !photoOnly && (
           <ProductGrid
             catalog={catalog}
             cart={cart}
@@ -553,6 +703,7 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
               readyDate={estimateReadyDate(catalog.today, catalog.settings, cart, eventDate)}
               receipt={receipt}
               onReceipt={setReceipt}
+              photos={photos}
               onEdit={goTo}
             />
           </>
@@ -570,7 +721,7 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
             <p role="status" className="min-w-0 flex-1 text-sm">
               {sending.phase === "upload" ? (
                 <>
-                  سُجّلت طلبيتكِ. جارٍ رفع الملف{" "}
+                  سُجّلت طلبيتكِ. جارٍ رفع {sending.files > 1 ? "الملفات" : "الملف"}{" "}
                   <bdi dir="ltr" className="tabular-nums">
                     {Math.round(sending.progress * 100)}%
                   </bdi>
@@ -594,7 +745,15 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
               )}
             </p>
           ) : cart.count === 0 ? (
-            <p className="flex-1 text-sm text-muted-foreground">لم تختاري منتجاً بعد.</p>
+            <p className="flex-1 text-sm text-muted-foreground">
+              {photosOn ? "اختاري منتجاً أو أرسلي صورة." : "لم تختاري منتجاً بعد."}
+            </p>
+          ) : photoOnly ? (
+            // The request is the whole order and is on the page: no cart to open.
+            <p className="flex min-h-12 min-w-24 flex-col justify-center px-2">
+              <span className="text-xs text-muted-foreground">{PHOTO_REQUEST_NAME}</span>
+              <span className="font-semibold">حسب الطلب</span>
+            </p>
           ) : (
             <button
               type="button"
@@ -644,10 +803,29 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
         <CartSheet
           open={cartOpen}
           cart={cart}
+          photoRequest={photoOnly ? null : photoRequest}
+          photos={photos}
           onClose={() => setCartOpen(false)}
           onQty={changeQty}
           onRemove={removeLine}
           onEdit={openSheet}
+          onEditPhotoRequest={openPhotoSheet}
+          onRemovePhotoRequest={removePhotoRequest}
+        />
+      )}
+      {photoSheet && (
+        <PhotoRequestSheet
+          key={photoSheet.seq}
+          open={photoSheet.open}
+          editing={photoRequest !== null}
+          description={photoRequest?.description ?? ""}
+          photos={photoRequest ? photos : []}
+          onClose={() => setPhotoSheet((current) => current && { ...current, open: false })}
+          onSave={({ description, photos: picked }) => {
+            form.setValue("photo_request", { description }, { shouldDirty: true })
+            setPhotos(picked)
+            setPhotoSheet((current) => current && { ...current, open: false })
+          }}
         />
       )}
       {sheet && sheetProduct && (

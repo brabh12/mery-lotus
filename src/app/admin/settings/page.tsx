@@ -60,7 +60,13 @@ export default async function SettingsPage() {
         href: "intake",
         label: "استقبال الطلبيات",
         icon: ToggleRight,
-        summary: settings.orders_open ? "مفتوح" : "متوقف حالياً",
+        summary: !settings.orders_open
+          ? "متوقف حالياً"
+          : !settings.catalog_visible
+            ? "مفتوح، بالصورة فقط"
+            : settings.photo_requests_enabled
+              ? "مفتوح، بالمنتجات والصورة"
+              : "مفتوح",
         warning: !settings.orders_open,
       },
     ],

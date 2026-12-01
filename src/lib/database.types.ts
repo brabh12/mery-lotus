@@ -558,6 +558,7 @@ export type Database = {
           is_quote: boolean
           is_wedding: boolean
           notes: string | null
+          photo_request: string | null
           ref: string
           source: Database["public"]["Enums"]["order_source"]
           status: Database["public"]["Enums"]["order_status"]
@@ -593,6 +594,7 @@ export type Database = {
           is_quote?: boolean
           is_wedding?: boolean
           notes?: string | null
+          photo_request?: string | null
           /** Assigned by the database (ML-YYYY-NNNN) when omitted. */
           ref?: string
           source?: Database["public"]["Enums"]["order_source"]
@@ -631,6 +633,7 @@ export type Database = {
           is_quote?: boolean
           is_wedding?: boolean
           notes?: string | null
+          photo_request?: string | null
           ref?: string
           source?: Database["public"]["Enums"]["order_source"]
           status?: Database["public"]["Enums"]["order_status"]
@@ -888,6 +891,7 @@ export type Database = {
       }
       settings: {
         Row: {
+          catalog_visible: boolean
           closed_message: string | null
           default_prep_days: number
           deposit_always_wedding: boolean
@@ -897,12 +901,14 @@ export type Database = {
           logo_path: string | null
           orders_open: boolean
           payment_info: string | null
+          photo_requests_enabled: boolean
           shop_name: string
           updated_at: string
           wedding_ready_days_before: number
           whatsapp_number: string | null
         }
         Insert: {
+          catalog_visible?: boolean
           closed_message?: string | null
           default_prep_days?: number
           deposit_always_wedding?: boolean
@@ -912,12 +918,14 @@ export type Database = {
           logo_path?: string | null
           orders_open?: boolean
           payment_info?: string | null
+          photo_requests_enabled?: boolean
           shop_name?: string
           updated_at?: string
           wedding_ready_days_before?: number
           whatsapp_number?: string | null
         }
         Update: {
+          catalog_visible?: boolean
           closed_message?: string | null
           default_prep_days?: number
           deposit_always_wedding?: boolean
@@ -927,6 +935,7 @@ export type Database = {
           logo_path?: string | null
           orders_open?: boolean
           payment_info?: string | null
+          photo_requests_enabled?: boolean
           shop_name?: string
           updated_at?: string
           wedding_ready_days_before?: number

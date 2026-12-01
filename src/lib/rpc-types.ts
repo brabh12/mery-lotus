@@ -47,6 +47,9 @@ export type PublicCatalog = {
     deposit_always_wedding: boolean
     payment_info: string | null
     wedding_ready_days_before: number
+    default_prep_days: number // ready date of a photo request
+    catalog_visible: boolean // false: categories and products come back empty
+    photo_requests_enabled: boolean
   } | null
   categories: { id: string; name: string; description: string | null }[]
   products: CatalogProduct[]
@@ -77,7 +80,9 @@ export type CreateOrderPayload = {
   }
   notes?: string | null
   wedding?: { event_date: string; guest_count?: number | null; theme_notes?: string | null }
-  items: { product_id: string; qty: number; option_ids?: string[] }[] // 1..30 lines, qty 1..1000
+  // 1..30 lines (0..30 with a photo request), qty 1..1000
+  items: { product_id: string; qty: number; option_ids?: string[] }[]
+  photo_request?: { description: string } | null // 3..500 chars; photos are uploaded after
 }
 
 export type CreateOrderResult = {
@@ -90,6 +95,7 @@ export type CreateOrderResult = {
   total: number
   deposit_required: number
   due_date: string
+  photo_request: boolean // the order carries a photo request (its photos may be uploaded)
   duplicate: boolean // true when the idempotency key was already used
 }
 
@@ -193,6 +199,10 @@ export const DB_ERROR_CODES = [
   "ML_IMMUTABLE_FIELD",
   "ML_FORBIDDEN",
   "ML_INTERNAL",
+  // Photo requests and the catalog switch (..._photo_requests.sql)
+  "ML_CATALOG_HIDDEN",
+  "ML_PHOTO_REQUESTS_OFF",
+  "ML_INVALID_PHOTO_REQUEST",
   // Workshops (..._workshops.sql)
   "ML_WORKSHOP_UNAVAILABLE",
   "ML_WORKSHOP_FULL",

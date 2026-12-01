@@ -7,6 +7,7 @@ import {
   depositSchema,
   emptySchema,
   identitySchema,
+  intakeChannelSchema,
   intakeSchema,
   logoSchema,
   logoUploadSchema,
@@ -44,6 +45,25 @@ export async function setOrdersOpen(input: unknown) {
     input,
     ({ open }, { supabase }) => updateSettings(supabase, { orders_open: open }),
     { revalidate }
+  )
+}
+
+// The catalog and photo requests: the database refuses to switch both off (settings_intake_channel).
+export async function setIntakeChannel(input: unknown) {
+  return adminAction(
+    intakeChannelSchema,
+    input,
+    ({ channel, on }, { supabase }) =>
+      updateSettings(
+        supabase,
+        channel === "catalog" ? { catalog_visible: on } : { photo_requests_enabled: on }
+      ),
+    {
+      revalidate,
+      dbMessages: {
+        "23514": "يبقى أحدهما مفعّلاً على الأقل. لإيقاف الطلبيات مؤقتاً استعملي «استقبال الطلبيات من النموذج».",
+      },
+    }
   )
 }
 

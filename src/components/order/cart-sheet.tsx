@@ -3,6 +3,7 @@
 import { Pencil, Trash2 } from "lucide-react"
 
 import { Money } from "@/components/money"
+import { countPhotos, LocalPhoto, PHOTO_REQUEST_NAME } from "@/components/order/photo-request"
 import { needsSheet } from "@/components/order/product-grid"
 import { QtyStepper } from "@/components/order/qty-stepper"
 import { SheetFrame } from "@/components/order/sheet-frame"
@@ -22,17 +23,25 @@ export function OptionsText({ line }: { line: CartLine }) {
 export function CartSheet({
   open,
   cart,
+  photoRequest,
+  photos,
   onClose,
   onQty,
   onRemove,
   onEdit,
+  onEditPhotoRequest,
+  onRemovePhotoRequest,
 }: {
   open: boolean
   cart: Cart
+  photoRequest: { description: string } | null // null also when it is the whole form
+  photos: File[]
   onClose: () => void
   onQty: (key: string, qty: number) => void
   onRemove: (key: string) => void
   onEdit: (productId: string, key: string) => void
+  onEditPhotoRequest: () => void
+  onRemovePhotoRequest: () => void
 }) {
   return (
     <SheetFrame
@@ -45,7 +54,7 @@ export function CartSheet({
         </Button>
       }
     >
-      {cart.lines.length === 0 ? (
+      {cart.lines.length === 0 && !photoRequest ? (
         <p className="py-6 text-center text-muted-foreground">لم تختاري منتجاً بعد.</p>
       ) : (
         <ul className="flex flex-col divide-y">
@@ -94,6 +103,35 @@ export function CartSheet({
               </div>
             </li>
           ))}
+          {photoRequest && (
+            <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+              <div className="flex items-start gap-3">
+                {photos[0] && <LocalPhoto file={photos[0]} className="size-12 shrink-0 rounded-md border" />}
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{PHOTO_REQUEST_NAME}</p>
+                  <p className="line-clamp-2 text-sm break-words text-muted-foreground">
+                    {photos.length > 0 ? `${countPhotos(photos.length)}: ` : ""}
+                    {photoRequest.description}
+                  </p>
+                </div>
+                <p className="shrink-0 text-sm font-medium text-muted-foreground">حسب الطلب</p>
+              </div>
+              <div className="flex items-center justify-end gap-1">
+                <button type="button" className={textButton} onClick={onEditPhotoRequest}>
+                  <Pencil aria-hidden className="size-4" />
+                  تعديل
+                </button>
+                <button
+                  type="button"
+                  aria-label={`حذف ${PHOTO_REQUEST_NAME}`}
+                  className={`flex size-11 items-center justify-center rounded-lg text-destructive outline-none hover:bg-destructive-soft ${focusRing}`}
+                  onClick={onRemovePhotoRequest}
+                >
+                  <Trash2 aria-hidden className="size-5" />
+                </button>
+              </div>
+            </li>
+          )}
         </ul>
       )}
     </SheetFrame>
