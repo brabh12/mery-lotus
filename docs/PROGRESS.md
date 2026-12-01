@@ -94,4 +94,4 @@
 - Admin: settings → استقبال الطلبيات → two switches «عرض المنتجات» and «الطلب بالصورة» (never both off); order page shows the description, photos appear under «الصور والوصولات».
 - New migration `20261201100000_photo_requests.sql` (flags, `orders.photo_request`, `request_photo` kind, `get_public_catalog` / `create_order` / `_order_result`), test file `14_photo_requests` (52 assertions), `src/lib/schemas/order.check.ts`.
 - `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run db:test` (395 assertions) pass; browser QA at 360/1280px against a fake Supabase: 6 scenarios pass, its 4 bugs and the QA review's 5 findings fixed.
-- Migration pushed to the real project. Open: regenerate `database.types.ts`; pre-existing undo-under-sheet issue; copy needs client review. See `docs/NOTES.md` (Task 14).
+- All migrations on the real project and recorded in its migration history (repair, 2026-12-01). Open: pre-existing undo-under-sheet issue; copy needs client review. See `docs/NOTES.md` (Task 14).

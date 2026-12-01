@@ -768,8 +768,15 @@ Designed by a consult round (DB/security, UX, QA), built, then reviewed by QA (c
   before (feature invisible).
 
 ### Follow-ups
-- `20261201100000_photo_requests.sql` is pushed to the real project (2026-12-01, by the owner's
-  developer). `src/lib/database.types.ts` was edited by hand for the new columns: regenerate it.
+- All 13 migrations are on the real project. They had been pasted into the SQL Editor, so on
+  2026-12-01 each was checked read-only on the database, then recorded with
+  `supabase migration repair --status applied … --remote`; `db push --remote --dry-run` now reports
+  "up to date". From now on: `npx supabase db push --remote` only.
+- `src/lib/database.types.ts` stays hand-written (new columns checked against the real database).
+  The generated file (`gen types --remote`) lists the audit helpers `_item_audit`,
+  `_payment_audit`, `_booking_audit`, `_expense_audit` as required computed fields of each row and
+  makes `workshop_bookings.unit_price` required on insert (a trigger fills it), which would need
+  type changes in several working files. Revisit only if those are worth it.
 - The 3-photo limit is enforced by the server action, not by a constraint: two simultaneous
   `confirmUploads` with the same key could record more (bounded by the 5-file folder cap).
 - Photos are sent at full size (up to 3 × 10 MB on mobile data): consider shrinking them in the
