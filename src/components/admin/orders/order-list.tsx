@@ -78,7 +78,14 @@ export function OrderBalance({ status, isQuote, balance }: Omit<MoneyCell, "tota
   return <Money amount={balance} className="font-semibold" />
 }
 
-const moneyCell = (order: OrderRow): MoneyCell => ({ ...order, isQuote: order.is_quote })
+// Only these fields: spreading the whole row would pass its `ref` (the order reference) as a
+// React ref, which a Server Component refuses ("Refs cannot be used in Server Components").
+const moneyCell = (order: OrderRow): MoneyCell => ({
+  status: order.status,
+  isQuote: order.is_quote,
+  total: order.total,
+  balance: order.balance,
+})
 
 // Each name is isolated: Latin product names must not swallow the figures beside them.
 function ItemsLine({ order }: { order: OrderRow }) {
