@@ -51,6 +51,12 @@ export type IntakeValues = z.input<typeof intakeSchema>
 
 export const ordersOpenSchema = z.object({ open: z.boolean() })
 
+// What the public form offers: the catalog, photo requests, or both (never neither).
+export const intakeChannelSchema = z.object({
+  channel: z.enum(["catalog", "photos"]),
+  on: z.boolean(),
+})
+
 export const logoUploadSchema = z.object({ type: z.enum(["image/jpeg", "image/png", "image/webp"]) })
 export const logoSchema = z.object({ path: z.string().max(200) })
 export const emptySchema = z.object({})

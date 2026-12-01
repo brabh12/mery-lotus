@@ -57,6 +57,16 @@ const PROBLEMS: Partial<Record<ProblemReason, Problem>> = {
   ML_INVALID_OPTIONS: CHANGED_PRODUCTS,
   ML_INVALID_ITEMS: CHANGED_PRODUCTS,
   ML_INVALID_QTY: { message: "راجعي الكميات.", step: 1 },
+  // The page was opened before the owner changed what the form offers.
+  ML_CATALOG_HIDDEN: CHANGED_PRODUCTS,
+  ML_PHOTO_REQUESTS_OFF: {
+    message: "لم يعد الطلب بالصورة متاحاً. راجعي طلبيتكِ ثم أعيدي الإرسال، أو راسلينا مباشرة.",
+    withoutContact: "لم يعد الطلب بالصورة متاحاً. راجعي طلبيتكِ ثم أعيدي الإرسال.",
+    step: 1,
+    contact: true,
+    refresh: true,
+  },
+  ML_INVALID_PHOTO_REQUEST: { message: "راجعي وصف طلبكِ بالصورة.", step: 1 },
   ML_INVALID_EVENT_DATE: {
     message: "تاريخ المناسبة غير صالح. اختاري تاريخاً بعد اليوم.",
     step: 1,

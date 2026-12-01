@@ -65,7 +65,8 @@ function OrderView({ catalog }: { catalog: PublicCatalog | null }) {
 
   const later = contactUrl ? "يسعدنا تواصلكِ معنا، أو عودتكِ لاحقاً." : "يسعدنا عودتكِ لاحقاً."
 
-  if (catalog.products.length === 0) {
+  // With photo requests on, an empty or hidden catalog still leaves a way to order.
+  if (catalog.products.length === 0 && !settings.photo_requests_enabled) {
     return (
       <ShopNotice
         shopName={settings.shop_name}

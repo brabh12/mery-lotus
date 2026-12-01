@@ -118,6 +118,7 @@ export function describeEvent(event: Tables<"order_events">, names: HistoryNames
       return [
         after.source === "form" ? "وصلت الطلبية من نموذج الطلب" : "أُضيفت الطلبية يدوياً",
         `الحالة: ${status(after.status)}، المجموع: ${amount(after.total)}`,
+        ...(typeof after.photo_request === "string" ? ["مع طلب بالصورة"] : []),
       ]
     case "status_changed":
       return [`الحالة: من «${status(before.status)}» إلى «${status(after.status)}»`]

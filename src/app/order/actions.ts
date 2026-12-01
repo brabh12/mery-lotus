@@ -25,7 +25,14 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin"
 import { createClient } from "@/lib/supabase/server"
 import type { Json } from "@/lib/database.types"
-import { isAllowedUploadType, UPLOAD_BUCKET, uploadExtension, type UploadKind } from "@/lib/uploads"
+import {
+  isAllowedUploadType,
+  MAX_UPLOADS_PER_ORDER,
+  UPLOAD_BUCKET,
+  UPLOAD_LIMITS,
+  uploadExtension,
+  type UploadKind,
+} from "@/lib/uploads"
 
 export type SubmitFailure =
   | Exclude<DbErrorCode, "ML_BLACKLISTED"> // sent as "rejected": a blacklist is private
@@ -34,7 +41,8 @@ export type SubmitFailure =
   | "rate_limited"
   | "unavailable" // configuration or network
 
-export type UploadTarget = { kind: UploadKind; path: string; url: string }
+// index: position of the file in the request's `uploads`, so the browser sends the right one.
+export type UploadTarget = { index: number; kind: UploadKind; path: string; url: string }
 
 export type SubmitResult =
   | { ok: true; ref: string; uploads: UploadTarget[] }
@@ -95,41 +103,52 @@ export async function submitOrder(input: SubmitOrderInput): Promise<SubmitResult
 
 // Signed upload URLs for the files the browser announced. The order already exists, so a
 // failure here only loses the upload: the success page then asks for it on WhatsApp.
+// Each kind has a quota per order (UPLOAD_LIMITS), counted against the files already attached
+// and the files already in the order's folder, so a repeated submit cannot collect more.
 async function signUploads(
   order: CreateOrderResult,
   requests: UploadRequest[]
 ): Promise<UploadTarget[]> {
   if (requests.length === 0) return []
   const admin = createAdminClient()
-  // A repeated submit must not collect a second file of a kind already received.
-  const { data: existing, error } = await admin
-    .from("order_attachments")
-    .select("kind")
-    .eq("order_id", order.order_id)
-  if (error) {
-    console.error("order_attachments lookup failed", error)
+  const folder = `orders/${order.order_id}`
+  const [attached, listed] = await Promise.all([
+    admin.from("order_attachments").select("kind").eq("order_id", order.order_id),
+    admin.storage.from(UPLOAD_BUCKET).list(folder),
+  ])
+  if (attached.error || listed.error) {
+    console.error("upload quota lookup failed", attached.error ?? listed.error)
     return []
   }
 
+  const used = new Map<string, number>()
+  for (const row of attached.data) used.set(row.kind, (used.get(row.kind) ?? 0) + 1)
+  let room = MAX_UPLOADS_PER_ORDER - listed.data.length
+
   const targets: UploadTarget[] = []
-  for (const request of requests) {
+  for (const [index, request] of requests.entries()) {
+    if (room <= 0) break
     const extension = uploadExtension(request.type)
     if (!extension || !isAllowedUploadType(request.kind, request.type)) continue
-    if (existing.some((row) => row.kind === request.kind)) continue
+    // Photos only for an order that really carries a photo request.
+    if (request.kind === "request_photo" && !order.photo_request) continue
+    if ((used.get(request.kind) ?? 0) >= UPLOAD_LIMITS[request.kind]) continue
 
-    const path = `orders/${order.order_id}/${randomUUID()}.${extension}`
+    const path = `${folder}/${randomUUID()}.${extension}`
     const signed = await admin.storage.from(UPLOAD_BUCKET).createSignedUploadUrl(path)
     if (signed.error) {
       console.error("createSignedUploadUrl failed", signed.error)
       continue
     }
-    targets.push({ kind: request.kind, path, url: signed.data.signedUrl })
+    used.set(request.kind, (used.get(request.kind) ?? 0) + 1)
+    room -= 1
+    targets.push({ index, kind: request.kind, path, url: signed.data.signedUrl })
   }
   return targets
 }
 
 // Records files that really reached storage. The idempotency key proves that the caller is the
-// browser that created the order. Returns the kinds now attached.
+// browser that created the order. Returns the kind of each of its files now attached.
 export async function confirmUploads(input: ConfirmUploadsInput): Promise<UploadKind[]> {
   const parsed = confirmUploadsSchema.safeParse(input)
   if (!parsed.success) return []
@@ -149,16 +168,37 @@ export async function confirmUploads(input: ConfirmUploadsInput): Promise<Upload
     if (listed.error) throw listed.error
     const stored = new Set(listed.data.map((file) => `${folder}/${file.name}`))
 
-    const rows = parsed.data.uploads
-      .filter((upload) => stored.has(upload.path))
-      .map((upload) => ({ order_id: order.id, kind: upload.kind, storage_path: upload.path }))
-    if (rows.length === 0) return []
+    const attached = await admin
+      .from("order_attachments")
+      .select("kind, storage_path")
+      .eq("order_id", order.id)
+    if (attached.error) throw attached.error
+    const known = new Set(attached.data.map((row) => row.storage_path))
+    const used = new Map<string, number>()
+    for (const row of attached.data) used.set(row.kind, (used.get(row.kind) ?? 0) + 1)
+
+    // Already recorded files count as attached; new ones only within their kind's quota.
+    const kinds: UploadKind[] = []
+    const rows: { order_id: string; kind: UploadKind; storage_path: string }[] = []
+    for (const upload of parsed.data.uploads) {
+      if (!stored.has(upload.path)) continue
+      if (known.has(upload.path)) {
+        kinds.push(upload.kind)
+        continue
+      }
+      if ((used.get(upload.kind) ?? 0) >= UPLOAD_LIMITS[upload.kind]) continue
+      used.set(upload.kind, (used.get(upload.kind) ?? 0) + 1)
+      known.add(upload.path)
+      rows.push({ order_id: order.id, kind: upload.kind, storage_path: upload.path })
+      kinds.push(upload.kind)
+    }
+    if (rows.length === 0) return kinds
 
     const saved = await admin
       .from("order_attachments")
       .upsert(rows, { onConflict: "storage_path", ignoreDuplicates: true })
     if (saved.error) throw saved.error
-    return rows.map((row) => row.kind)
+    return kinds
   } catch (error) {
     console.error("confirmUploads failed", error)
     return []

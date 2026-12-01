@@ -158,6 +158,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
               }}
               createdAt={order.created_at}
               source={order.source}
+              photoRequest={order.photo_request}
             />
             <PhotosSection attachments={detail.attachments} />
             <HistorySection history={detail.history} />

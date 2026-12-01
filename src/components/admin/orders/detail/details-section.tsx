@@ -20,10 +20,12 @@ export function DetailsSection({
   details,
   createdAt,
   source,
+  photoRequest,
 }: {
   details: DetailsInput
   createdAt: string
   source: "form" | "admin"
+  photoRequest: string | null // the customer's description; photos are in PhotosSection
 }) {
   const [editing, setEditing] = useState(false)
   useLayoutEffect(() => () => setEditing(false), [])
@@ -57,6 +59,14 @@ export function DetailsSection({
       {details.is_wedding && details.theme_notes && (
         <Note title="تفاصيل المناسبة">{details.theme_notes}</Note>
       )}
+      {photoRequest && (
+        <Note title="طلب بالصورة">
+          {photoRequest}
+          <span className="mt-1 block text-sm text-muted-foreground">
+            صورها في «الصور والوصولات»، وسعرها في سطر «طلب بالصورة».
+          </span>
+        </Note>
+      )}
       {details.notes && <Note title="ملاحظة الزبونة">{details.notes}</Note>}
       {details.internal_notes && <Note title="ملاحظاتكِ">{details.internal_notes}</Note>}
 
@@ -71,7 +81,7 @@ function Note({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-3 border-t pt-3">
       <h3 className="text-sm text-muted-foreground">{title}</h3>
-      <p className="whitespace-pre-line wrap-anywhere">{children}</p>
+      <div className="whitespace-pre-line wrap-anywhere">{children}</div>
     </div>
   )
 }

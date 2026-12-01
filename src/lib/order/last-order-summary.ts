@@ -20,7 +20,7 @@ export async function getLastOrderSummary(ref: string) {
     const order = await admin
       .from("orders")
       .select(
-        "is_quote, is_wedding, subtotal, delivery_fee, total, deposit_required, due_date"
+        "is_quote, is_wedding, photo_request, subtotal, delivery_fee, total, deposit_required, due_date"
       )
       .eq("id", id)
       .eq("ref", ref)

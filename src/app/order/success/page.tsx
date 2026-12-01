@@ -40,7 +40,7 @@ async function Success({
 }: {
   searchParams: PageProps<"/order/success">["searchParams"]
 }) {
-  const { ref, upload } = await searchParams
+  const { ref, upload, photos } = await searchParams
 
   if (typeof ref !== "string" || !REFERENCE.test(ref)) {
     return (
@@ -58,12 +58,21 @@ async function Success({
   const settings = catalog?.settings
 
   const receiptReceived = order?.attached.includes("deposit_receipt") ?? false
+  // A photo request whose pictures did not arrive: the owner needs them to price it.
+  const photosSent = Math.min(Math.max(Number(photos) || 1, 1), 3)
+  const photosMissing =
+    !!order?.photo_request &&
+    order.attached.filter((kind) => kind === "request_photo").length < photosSent
+  const depositDue = order !== null && order.deposit_required > 0
   // The browser can report a failure for a file that did arrive (lost reply).
   const nothingMissing =
-    receiptReceived && (!order?.is_wedding || order.attached.includes("reference"))
-  const depositDue = order !== null && order.deposit_required > 0
+    order !== null &&
+    (!depositDue || receiptReceived) &&
+    (!order.is_wedding || order.attached.includes("reference")) &&
+    !photosMissing
   const message = [
     `مرحباً، أرسلتُ الطلبية رقم ${ref}.`,
+    photosMissing ? "سأرسل صور المنتج هنا." : "",
     depositDue && !receiptReceived ? "سأرسل وصل دفع العربون هنا." : "",
   ]
     .filter(Boolean)
@@ -85,15 +94,19 @@ async function Success({
 
       <ReferenceTag reference={ref} />
 
-      {upload === "failed" && !nothingMissing && (
+      {(upload === "failed" || photosMissing) && !nothingMissing && (
         <p
           role="alert"
           className="flex w-full items-start gap-2 rounded-xl bg-warning-soft p-4 text-warning-soft-foreground"
         >
           <TriangleAlert aria-hidden className="mt-1 size-5 shrink-0" />
-          {contactUrl
-            ? "سُجّلت طلبيتكِ، لكن تعذّر رفع الملف المرفق. أرسليه لنا عبر واتساب."
-            : "سُجّلت طلبيتكِ، لكن تعذّر رفع الملف المرفق. سنتواصل معكِ على رقمكِ لاستلامه."}
+          {photosMissing
+            ? contactUrl
+              ? "سُجّلت طلبيتكِ، لكن تعذّر رفع صور المنتج. أرسليها لنا عبر واتساب لنحدّد السعر."
+              : "سُجّلت طلبيتكِ، لكن تعذّر رفع صور المنتج. سنتواصل معكِ على رقمكِ لاستلامها."
+            : contactUrl
+              ? "سُجّلت طلبيتكِ، لكن تعذّر رفع الملف المرفق. أرسليه لنا عبر واتساب."
+              : "سُجّلت طلبيتكِ، لكن تعذّر رفع الملف المرفق. سنتواصل معكِ على رقمكِ لاستلامه."}
         </p>
       )}
 

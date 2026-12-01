@@ -741,3 +741,41 @@ deferred or rejected and why: `docs/audit/0-triage.md`. What each team changed: 
 - **Ponytail** skills installed globally (`~/.claude/skills/ponytail*`, v5.3.3, skill files only — no
   hooks or plugin).
 - Supabase CLI 3.x is local by default: every remote command in the README carries `--remote`.
+
+## Task 14 — Photo requests and the catalog switch
+
+Owner request: a customer can send a picture of a product (an Instagram screenshot, a photo) instead
+of, or with, catalog products; the owner can switch photo requests and the product list on and off.
+Designed by a consult round (DB/security, UX, QA), built, then reviewed by QA (code + browser).
+
+### Decisions (taken without asking)
+- **Two switches** in settings → استقبال الطلبيات → «ما يظهر في نموذج الطلبية»: `catalog_visible`
+  (default on) and `photo_requests_enabled` (default **on**, the feature the owner asked for). The
+  database refuses both off (`settings_intake_channel`); to stop orders she closes the form.
+- **Hidden catalog = not sent:** `get_public_catalog` returns no category or product, and
+  `create_order` refuses catalog lines (`ML_CATALOG_HIDDEN`). The page then opens on the photo form.
+- **A photo request is one free placeholder line** «طلب بالصورة» (no product, custom quote, price 0),
+  so no order has zero lines: the order is a quote until the owner prices that line (as for custom
+  products), and the admin screens, finance and line guards work unchanged. The photo line counts in
+  the 30-line limit (29 catalog lines with it).
+- **Description** required, 3–500 characters (counted as the database counts them), stored in
+  `orders.photo_request` and in the `created` event. **Photos:** 1–3, images only, 10 MB, kind
+  `request_photo`, uploaded after the order like the receipt. No quantity control: she writes it in
+  the description; the owner sets qty and price on the line.
+- A photo request has **no deposit** at creation (quote rule), even with a wedding product; the owner
+  sets the deposit after pricing, as for other quotes.
+- Before the migration is pushed, the new flags are absent from the catalog and the form behaves as
+  before (feature invisible).
+
+### Follow-ups
+- `20261201100000_photo_requests.sql` is pushed to the real project (2026-12-01, by the owner's
+  developer). `src/lib/database.types.ts` was edited by hand for the new columns: regenerate it.
+- The 3-photo limit is enforced by the server action, not by a constraint: two simultaneous
+  `confirmUploads` with the same key could record more (bounded by the 5-file folder cap).
+- Photos are sent at full size (up to 3 × 10 MB on mobile data): consider shrinking them in the
+  browser before upload.
+- The customer's Arabic copy for this feature needs the client's review.
+- Pre-existing (found by the browser QA, not caused by this task): the «تراجع» button of the undo
+  toast cannot be tapped while the cart sheet is open (the sheet's modal layer blocks it). Undo from
+  step 1 works. Fix in `cart-sheet.tsx` / `sheet-frame.tsx` (e.g. close the sheet on delete, or let
+  the toaster sit above the modal layer).

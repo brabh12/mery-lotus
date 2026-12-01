@@ -176,6 +176,9 @@ export const ATTACHMENT_KINDS = {
 } as const
 export type AttachmentKind = keyof typeof ATTACHMENT_KINDS
 
-export function isAttachmentKind(value: unknown): value is AttachmentKind {
-  return typeof value === "string" && value in ATTACHMENT_KINDS
+// Labels of every stored kind. request_photo comes only from the public form (photo request),
+// so it is not one of the kinds the admin picks when adding a file.
+export const ATTACHMENT_LABELS: Record<AttachmentKind | "request_photo", string> = {
+  ...ATTACHMENT_KINDS,
+  request_photo: "صورة طلب الزبونة",
 }

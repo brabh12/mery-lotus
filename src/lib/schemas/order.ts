@@ -5,12 +5,14 @@ import * as z from "zod/mini"
 
 import { isValidPhoneDZ, normalizePhoneDZ } from "@/lib/format"
 import type { CreateOrderPayload } from "@/lib/rpc-types"
-import { MAX_UPLOAD_BYTES, UPLOAD_KINDS } from "@/lib/uploads"
+import { MAX_UPLOAD_BYTES, MAX_UPLOADS_PER_ORDER, UPLOAD_KINDS, UPLOAD_LIMITS } from "@/lib/uploads"
 
 // Same limits as create_order.
 export const MAX_QTY = 1000
 export const MAX_LINES = 30
 export const MAX_EVENT_DAYS_AHEAD = 730
+export const PHOTO_DESCRIPTION_MIN = 3
+export const PHOTO_DESCRIPTION_MAX = 500
 
 export const MESSAGES = {
   required: "هذا الحقل مطلوب.",
@@ -24,6 +26,11 @@ export const MESSAGES = {
   address: "اكتبي عنوان المنزل بالتفصيل (5 أحرف على الأقل).",
   guestCount: "اكتبي عدد المدعوين بالأرقام.",
   items: "أضيفي منتجاً واحداً على الأقل.",
+  itemsOrPhoto: "اختاري منتجاً أو أرسلي صورة.",
+  tooManyLines: "بلغتِ الحد الأقصى من المنتجات في طلبية واحدة.",
+  photoDescription: "اكتبي وصفاً قصيراً لما تريدين.",
+  photoDescriptionShort: "أضيفي تفصيلاً أكثر من فضلكِ.",
+  photoDescriptionLong: "الوصف طويل جداً. اختصريه.",
 } as const
 
 export const orderLineSchema = z.object({
@@ -89,19 +96,51 @@ export const weddingSchema = z.object({
   theme_notes: z.string().check(z.trim(), z.maxLength(1000, MESSAGES.tooLong)),
 })
 
+// A photo request: the customer's pictures of a product (kept in memory, uploaded after the
+// order is created) and her description, the only part stored in the draft and the order.
+export const photoRequestSchema = z.object({
+  description: z
+    .string()
+    .check(
+      z.trim(),
+      z.minLength(1, MESSAGES.photoDescription),
+      // Counted in characters, as the database does (char_length): an emoji is one.
+      z.refine((text) => Array.from(text).length >= PHOTO_DESCRIPTION_MIN, MESSAGES.photoDescriptionShort),
+      z.refine((text) => Array.from(text).length <= PHOTO_DESCRIPTION_MAX, MESSAGES.photoDescriptionLong)
+    ),
+})
+
 const orderShape = {
   // One per draft: a double submit returns the order already created.
   idempotency_key: z.string().check(z.minLength(8), z.maxLength(100)),
-  items: z
-    .array(orderLineSchema)
-    .check(z.minLength(1, MESSAGES.items), z.maxLength(MAX_LINES)),
+  // May be empty when there is a photo request (checked below).
+  items: z.array(orderLineSchema).check(z.maxLength(MAX_LINES)),
+  photo_request: z.nullable(photoRequestSchema),
   customer: customerSchema,
   delivery: deliverySchema,
   wedding: weddingSchema,
   notes: z.string().check(z.trim(), z.maxLength(1000, MESSAGES.tooLong)),
 }
 
-export const orderSchema = z.object(orderShape)
+// Something to order: a product, a photo request, or both.
+const somethingToOrder = z.refine(
+  (value: unknown) => {
+    const order = value as { items?: unknown[]; photo_request?: unknown } | undefined
+    return (order?.items?.length ?? 0) > 0 || (order?.photo_request ?? null) !== null
+  },
+  { path: ["items"], error: MESSAGES.itemsOrPhoto, when: () => true }
+)
+
+// The photo request takes one of the MAX_LINES lines (create_order adds it as a line).
+const roomForPhotoLine = z.refine(
+  (value: unknown) => {
+    const order = value as { items?: unknown[]; photo_request?: unknown } | undefined
+    return (order?.photo_request ?? null) === null || (order?.items?.length ?? 0) < MAX_LINES
+  },
+  { path: ["items"], error: MESSAGES.tooManyLines, when: () => true }
+)
+
+export const orderSchema = z.object(orderShape).check(somethingToOrder, roomForPhotoLine)
 
 export type OrderValues = z.input<typeof orderSchema>
 export type OrderLineValues = z.input<typeof orderLineSchema>
@@ -115,12 +154,35 @@ export const uploadRequestSchema = z.object({
 
 export type UploadRequest = z.input<typeof uploadRequestSchema>
 
-// What the submitOrder server action receives.
-export const submitOrderSchema = z.object({
-  ...orderShape,
-  honeypot: z.string().check(z.maxLength(500)),
-  uploads: z.array(uploadRequestSchema).check(z.maxLength(UPLOAD_KINDS.length)),
-})
+function withinLimits(uploads: { kind: (typeof UPLOAD_KINDS)[number] }[]): boolean {
+  return UPLOAD_KINDS.every(
+    (kind) => uploads.filter((upload) => upload.kind === kind).length <= UPLOAD_LIMITS[kind]
+  )
+}
+
+// What the submitOrder server action receives. A photo request comes with its photos.
+export const submitOrderSchema = z
+  .object({
+    ...orderShape,
+    honeypot: z.string().check(z.maxLength(500)),
+    uploads: z
+      .array(uploadRequestSchema)
+      .check(z.maxLength(MAX_UPLOADS_PER_ORDER), z.refine(withinLimits)),
+  })
+  .check(
+    somethingToOrder,
+    roomForPhotoLine,
+    z.refine(
+      (order) =>
+        order.photo_request === null ||
+        order.uploads.some((upload) => upload.kind === "request_photo")
+    ),
+    z.refine(
+      (order) =>
+        order.photo_request !== null ||
+        order.uploads.every((upload) => upload.kind !== "request_photo")
+    )
+  )
 
 export type SubmitOrderInput = z.input<typeof submitOrderSchema>
 
@@ -128,7 +190,7 @@ export const confirmUploadsSchema = z.object({
   idempotency_key: z.string().check(z.minLength(8), z.maxLength(100)),
   uploads: z
     .array(z.object({ kind: z.enum(UPLOAD_KINDS), path: z.string().check(z.maxLength(200)) }))
-    .check(z.minLength(1), z.maxLength(UPLOAD_KINDS.length)),
+    .check(z.minLength(1), z.maxLength(MAX_UPLOADS_PER_ORDER), z.refine(withinLimits)),
 })
 
 export type ConfirmUploadsInput = z.input<typeof confirmUploadsSchema>
@@ -159,5 +221,6 @@ export function toCreateOrderPayload(order: ValidOrder): CreateOrderPayload {
         }
       : undefined,
     items: order.items.map(({ product_id, qty, option_ids }) => ({ product_id, qty, option_ids })),
+    photo_request: order.photo_request ? { description: order.photo_request.description } : null,
   }
 }

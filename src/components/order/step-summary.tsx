@@ -7,6 +7,7 @@ import { Money } from "@/components/money"
 import { OptionsText } from "@/components/order/cart-sheet"
 import { FileUpload } from "@/components/order/file-upload"
 import { PaymentInfo } from "@/components/order/payment-info"
+import { countPhotos, PHOTO_REQUEST_NAME, PhotoStrip } from "@/components/order/photo-request"
 import { textButton } from "@/components/order/ui"
 import { clientText } from "@/lib/client-text"
 import { formatDate } from "@/lib/format-date"
@@ -51,6 +52,7 @@ export function StepSummary({
   readyDate,
   receipt,
   onReceipt,
+  photos,
   onEdit,
 }: {
   values: OrderValues
@@ -62,9 +64,10 @@ export function StepSummary({
   readyDate: string | null
   receipt: File | null
   onReceipt: (file: File | null) => void
+  photos: File[]
   onEdit: (step: 1 | 2) => void
 }) {
-  const { customer, delivery, wedding, notes } = values
+  const { customer, delivery, wedding, notes, photo_request: photoRequest } = values
   const total = cart.subtotal + (fee ?? 0)
   const paymentInfo = clientText(settings.payment_info)
 
@@ -96,6 +99,19 @@ export function StepSummary({
               </p>
             </li>
           ))}
+          {photoRequest && (
+            <li className="flex flex-col gap-2 py-3 first:pt-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium">{PHOTO_REQUEST_NAME}</p>
+                  <p className="text-sm text-muted-foreground">{countPhotos(photos.length)}</p>
+                </div>
+                <p className="shrink-0 text-sm text-muted-foreground">حسب الطلب</p>
+              </div>
+              <PhotoStrip photos={photos} size="size-16" />
+              <p className="whitespace-pre-line break-words text-sm">{photoRequest.description}</p>
+            </li>
+          )}
         </ul>
         {cart.isWedding && wedding.event_date && (
           <div className="border-t py-3 text-sm">
