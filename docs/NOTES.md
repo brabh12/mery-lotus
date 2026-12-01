@@ -779,3 +779,15 @@ Designed by a consult round (DB/security, UX, QA), built, then reviewed by QA (c
   toast cannot be tapped while the cart sheet is open (the sheet's modal layer blocks it). Undo from
   step 1 works. Fix in `cart-sheet.tsx` / `sheet-frame.tsx` (e.g. close the sheet on delete, or let
   the toaster sit above the modal layer).
+
+### Hotfix: `normalize_phone_dz` broken by the SQL Editor (2026-12-01)
+- The migrations were applied by pasting them into the Supabase SQL Editor. `normalize_phone_dz`
+  (public_rpcs, audit_fixes) had the direction marks U+200E/U+200F/U+202A-202E/U+2066-2069 written
+  literally in its regex; the paste can drop or alter invisible characters, which leaves an invalid
+  range and makes every call fail. Symptom: the admin orders page shows «تعذّر تحميل الصفحة»
+  (React #441 in the browser), because `admin_list_orders` always calls it; `create_order` too.
+- `20261201120000_phone_marks_escaped.sql` redefines it with `\uXXXX` regex escapes only (ASCII
+  source, safe to paste); `15_phone_marks_escaped` checks the source and every mark.
+- Migrations applied through the SQL Editor are not recorded in `supabase_migrations`: a later
+  `supabase db push` would try to run them all again. Prefer `supabase db push --remote`, or mark
+  them applied with `supabase migration repair --status applied <version>`.
