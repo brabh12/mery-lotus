@@ -791,3 +791,12 @@ Designed by a consult round (DB/security, UX, QA), built, then reviewed by QA (c
 - Migrations applied through the SQL Editor are not recorded in `supabase_migrations`: a later
   `supabase db push` would try to run them all again. Prefer `supabase db push --remote`, or mark
   them applied with `supabase migration repair --status applied <version>`.
+
+### Hotfix: admin orders page crash on Vercel (2026-12-01)
+- Real cause of «تعذّر تحميل الصفحة» on `/admin/orders` (Vercel log: "Refs cannot be used in Server
+  Components, nor passed to Client Components"): `order-list.tsx` spread the whole order row into
+  `<OrderTotal>` / `<OrderBalance>`. The row has a `ref` field (the order reference), which React 19
+  reads as a React ref. It only fails once the list has orders. Same pattern in
+  `customer-orders.tsx`. Both now pass explicit props. Rule: never spread a DB row with a `ref`
+  (or `key`) column into JSX.
+- The `normalize_phone_dz` hotfix above stays: harmless, and it makes the function safe to paste.

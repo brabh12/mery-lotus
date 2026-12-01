@@ -50,12 +50,12 @@ export function CustomerOrders({ detail }: { detail: CustomerDetail }) {
                   <span className="text-muted-foreground">{formatDate(order.createdAt)}</span>
                   <span>
                     <span className="text-muted-foreground">المجموع </span>
-                    <OrderTotal {...order} />
+                    <OrderTotal isQuote={order.isQuote} total={order.total} />
                   </span>
                 </span>
                 <span className="text-sm">
                   <span className="text-muted-foreground">المتبقي: </span>
-                  <OrderBalance {...order} />
+                  <OrderBalance status={order.status} isQuote={order.isQuote} balance={order.balance} />
                 </span>
               </Link>
             </li>
