@@ -37,6 +37,7 @@ export type ProductChoice = {
   is_custom_quote: boolean
   is_wedding: boolean
   is_active: boolean
+  promotion: { name: string; kind: "percent" | "fixed_price"; value: number } | null // running now
   options: { id: string; group_name: string; name: string; price_delta: number; is_active: boolean }[]
 }
 
@@ -82,6 +83,7 @@ export type OrderDetail = {
   paid: number // payments minus refunds
   balance: number // never negative
   overpaid: number
+  reviewCount: number // reviews this order already received
   isBlacklisted: boolean
   wilayaName: string | null
   communeName: string | null

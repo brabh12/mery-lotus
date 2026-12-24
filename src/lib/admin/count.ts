@@ -28,3 +28,10 @@ export const countExpenses = counter({
 export const countCustomers = counter({
   zero: "لا زبونات", one: "زبونة واحدة", two: "زبونتان", few: "زبونات", many: "زبونةً", other: "زبونة",
 })
+export const countReviews = counter({
+  zero: "لا تقييمات", one: "تقييم واحد", two: "تقييمان", few: "تقييمات", many: "تقييماً", other: "تقييم",
+})
+// After "استُعمل": "لم يُستعمل", "مرة واحدة", "3 مرات".
+export const countTimes = counter({
+  zero: "لم يُستعمل بعد", one: "مرة واحدة", two: "مرتين", few: "مرات", many: "مرة",
+})

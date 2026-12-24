@@ -5,9 +5,15 @@ import {
   ClipboardPlus,
   Ellipsis,
   House,
+  Megaphone,
   Package,
+  Percent,
   ReceiptText,
   Settings,
+  Star,
+  Tag,
+  Tags,
+  TicketPercent,
   Users,
   Wallet,
   type LucideIcon,
@@ -23,9 +29,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin/more", label: "المزيد", icon: Ellipsis },
 ]
 
+export const REVIEWS_PATH = "/admin/reviews"
+
 // Sections reached through "المزيد".
 export const MORE_ITEMS: readonly NavItem[] = [
   { href: "/admin/products", label: "المنتجات", icon: Package },
+  { href: "/admin/products/categories", label: "فئات المنتجات", icon: Tags },
+  { href: "/admin/offers", label: "العروض", icon: Tag },
+  { href: REVIEWS_PATH, label: "التقييمات", icon: Star },
   { href: "/admin/expenses", label: "المصاريف", icon: ReceiptText },
   { href: "/admin/workshops", label: "الورشات", icon: CalendarDays },
   { href: "/admin/customers", label: "الزبونات", icon: Users },
@@ -44,6 +55,24 @@ export const ADD_ACTIONS: readonly (NavItem & { hint: string })[] = [
     label: "مصروف جديد",
     hint: "مواد أولية أو تغليف أو غيرها",
     icon: ReceiptText,
+  },
+  {
+    href: "/admin/offers/new/announcement",
+    label: "إعلان جديد",
+    hint: "شريط في أعلى المتجر",
+    icon: Megaphone,
+  },
+  {
+    href: "/admin/offers/new/discount",
+    label: "تخفيض جديد",
+    hint: "على منتجات أو على فئة كاملة",
+    icon: Percent,
+  },
+  {
+    href: "/admin/offers/new/coupon",
+    label: "كود تخفيض",
+    hint: "تكتبه الزبونة عند الطلب",
+    icon: TicketPercent,
   },
   {
     href: "/admin/workshops/new",

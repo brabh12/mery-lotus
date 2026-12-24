@@ -7,6 +7,7 @@ import { chipClass } from "@/components/chip"
 import { FieldMessage } from "@/components/field-message"
 import { Money } from "@/components/money"
 import { FileUpload } from "@/components/order/file-upload"
+import { OldPrice } from "@/components/order/old-price"
 import { ProductMedia } from "@/components/order/product-media"
 import { QtyStepper } from "@/components/order/qty-stepper"
 import { SheetFrame } from "@/components/order/sheet-frame"
@@ -16,11 +17,13 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { clientText } from "@/lib/client-text"
 import { toWesternDigits } from "@/lib/format"
-import { addDays, optionGroups, unitPrice } from "@/lib/order/pricing"
-import { countDays } from "@/lib/order/text"
+import { addDays, availability, optionGroups, optionPrice, productPrice } from "@/lib/order/pricing"
+import { stockText } from "@/lib/order/text"
+import { useNow } from "@/lib/order/use-now"
 import type { CatalogProduct } from "@/lib/rpc-types"
 import {
   MAX_EVENT_DAYS_AHEAD,
+  MAX_QTY,
   MESSAGES,
   type OrderLineValues,
   type OrderValues,
@@ -59,7 +62,10 @@ export function ProductSheet({
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const groups = optionGroups(product)
-  const unit = unitPrice(product, optionIds)
+  const now = useNow()
+  const price = productPrice(product, optionIds, now)
+  const unit = price && price.price
+  const stock = availability(product, qty)
   const description = clientText(product.description)
   const firstDay = addDays(today, 1)
   const lastDay = addDays(today, MAX_EVENT_DAYS_AHEAD)
@@ -121,7 +127,13 @@ export function ProductSheet({
             </p>
           )}
           <div className="flex items-center gap-3">
-            <QtyStepper label={product.name} value={qty} onChange={setQty} className="w-36" />
+            <QtyStepper
+              label={product.name}
+              value={qty}
+              max={product.backorder ? MAX_QTY : Math.max(product.stock_qty ?? MAX_QTY, 1)}
+              onChange={setQty}
+              className="w-36"
+            />
             <Button type="button" className={`${primaryButton} flex-1`} onClick={save}>
               {editing ? "حفظ التعديلات" : "إضافة إلى الطلبية"}
             </Button>
@@ -154,7 +166,10 @@ export function ProductSheet({
 
         <div className="flex flex-col gap-1">
           <p className="text-xl font-semibold">
-            {unit === null ? "السعر حسب الطلب" : <Money amount={unit * qty} />}
+            {price === null ? "السعر حسب الطلب" : <Money amount={price.price * qty} />}
+            {price !== null && price.price < price.listPrice && (
+              <OldPrice amount={price.listPrice * qty} className="ms-2 text-base" />
+            )}
           </p>
           {unit !== null && qty > 1 && (
             <p className="text-sm text-muted-foreground">
@@ -168,7 +183,7 @@ export function ProductSheet({
           )}
           {!product.is_wedding && (
             <p className="text-sm text-muted-foreground">
-              مدة التحضير: {countDays(product.prep_days)}
+              {stockText(stock, product.prep_days)}
             </p>
           )}
           {description && <p className="mt-2 whitespace-pre-line">{description}</p>}
@@ -209,9 +224,9 @@ export function ProductSheet({
                       />
                       {checked && <Check aria-hidden className="size-3.5 shrink-0" />}
                       <span>{option.name}</span>
-                      {option.price_delta > 0 && (
+                      {option.price_delta > 0 && price && (
                         <span className="whitespace-nowrap text-muted-foreground">
-                          <bdi dir="ltr">+</bdi> <Money amount={option.price_delta} />
+                          <bdi dir="ltr">+</bdi> <Money amount={optionPrice(product, option.id, now)} />
                         </span>
                       )}
                     </label>

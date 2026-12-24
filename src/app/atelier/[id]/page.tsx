@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react"
 
 import { BookingFlow } from "@/components/atelier/booking-flow"
 import { Money } from "@/components/money"
+import { BrandHeader } from "@/components/order/brand-header"
 import { ShopNotice } from "@/components/order/shop-notice"
 import { outlineButton } from "@/components/order/ui"
 import { Button } from "@/components/ui/button"
@@ -119,13 +120,7 @@ function BookingSkeleton() {
       <p className="sr-only" role="status">
         جارٍ تحميل الورشة…
       </p>
-      <div className="flex items-center justify-center gap-3">
-        <Skeleton className="size-12" />
-        <div className="flex flex-col gap-1">
-          <Skeleton className="h-6 w-32" />
-          <Skeleton className="h-5 w-44" />
-        </div>
-      </div>
+      <BrandHeader shopName="Mery's LotuS" />
       <Skeleton className="h-8 w-56" />
       <Skeleton className="h-52 w-full rounded-xl" />
       <Skeleton className="h-12 w-full" />

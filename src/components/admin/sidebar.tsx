@@ -1,6 +1,7 @@
 "use client"
 
 import { Plus } from "lucide-react"
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
@@ -17,9 +18,14 @@ export function Sidebar() {
 export function SidebarView({ pathname }: { pathname: string | null }) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-e border-sidebar-border bg-sidebar p-4 text-sidebar-foreground lg:flex">
-      <p className="px-3 pt-2 text-xl font-semibold">
-        <bdi>Mery&apos;s LotuS</bdi>
-      </p>
+      <Image
+        src="/brand/logo.svg"
+        alt="Mery's LotuS"
+        width={1212}
+        height={1036}
+        unoptimized
+        className="mx-auto h-auto w-36"
+      />
       <AddSheet
         pathname={pathname}
         trigger={

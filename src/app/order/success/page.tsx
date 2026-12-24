@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 
+import { CornerSprays } from "@/components/backdrop"
 import { LotusMark } from "@/components/lotus-mark"
 import { Money } from "@/components/money"
 import { LotusDraw } from "@/components/order/lotus-draw"
@@ -28,6 +29,7 @@ const REFERENCE = /^ML-\d{4}-\d{4,9}$/
 export default function SuccessPage({ searchParams }: PageProps<"/order/success">) {
   return (
     <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center gap-6 px-4 py-8 md:px-6 md:py-10 [&_.lucide]:stroke-[1.75]">
+      <CornerSprays className="lg:hidden" />
       <Suspense fallback={<SuccessSkeleton />}>
         <Success searchParams={searchParams} />
       </Suspense>
@@ -45,10 +47,10 @@ async function Success({
   if (typeof ref !== "string" || !REFERENCE.test(ref)) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <LotusMark className="size-16" />
+        <LotusMark className="size-24" />
         <h1 className="text-2xl font-semibold">لا توجد طلبية لعرضها</h1>
         <Button asChild className={`${primaryButton} w-full`}>
-          <Link href="/order">طلبية جديدة</Link>
+          <Link href="/shop">تصفّح المنتجات</Link>
         </Button>
       </div>
     )
@@ -63,6 +65,7 @@ async function Success({
   const photosMissing =
     !!order?.photo_request &&
     order.attached.filter((kind) => kind === "request_photo").length < photosSent
+  const allReady = !!order && order.items.length > 0 && order.items.every((i) => i.stock_taken > 0)
   const depositDue = order !== null && order.deposit_required > 0
   // The browser can report a failure for a file that did arrive (lost reply).
   const nothingMissing =
@@ -142,7 +145,7 @@ async function Success({
             {contactUrl
               ? "بعد الدفع، أرسلي صورة الوصل عبر واتساب مع رقم الطلبية."
               : "بعد الدفع، سنتواصل معكِ على رقمكِ لاستلام صورة الوصل."}{" "}
-            نبدأ التحضير بعد استلام العربون.
+            {allReady ? "نرسل طلبيتكِ بعد استلام العربون." : "نبدأ التحضير بعد استلام العربون."}
           </p>
         </section>
       )}
@@ -181,6 +184,23 @@ async function Success({
               ))}
             </ul>
             <dl className="flex flex-col gap-1 border-t pt-3">
+              {order.discount > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">
+                    {order.coupon_code ? (
+                      <>
+                        خصم الكود <bdi dir="ltr">{order.coupon_code}</bdi>
+                      </>
+                    ) : (
+                      "التخفيض"
+                    )}
+                  </dt>
+                  <dd>
+                    <span aria-hidden>−</span>
+                    <Money amount={order.discount} />
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">التوصيل</dt>
                 <dd>
@@ -194,7 +214,9 @@ async function Success({
                 </dd>
               </div>
             </dl>
-            {order.due_date && (
+            {allReady && !order.is_wedding ? (
+              <p className="mt-3 border-t pt-3 font-semibold">قطعكِ جاهزة للإرسال بعد تأكيد الطلبية.</p>
+            ) : order.due_date && (
               <p className="mt-3 border-t pt-3">
                 <span className="block text-sm text-muted-foreground">
                   الموعد المتوقع لجاهزية الطلبية
@@ -206,8 +228,8 @@ async function Success({
         </section>
       )}
 
-      <Link href="/order" className={`${textButton} text-base`}>
-        طلبية جديدة
+      <Link href="/shop" className={`${textButton} text-base`}>
+        متابعة التسوق
       </Link>
     </>
   )

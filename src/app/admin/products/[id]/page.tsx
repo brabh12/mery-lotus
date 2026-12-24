@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/admin/page-header"
 import { DeleteProduct } from "@/components/admin/products/delete-product"
 import { ImageManager } from "@/components/admin/products/image-manager"
 import { ProductForm } from "@/components/admin/products/product-form"
+import { ProductLink } from "@/components/admin/products/product-link"
 import { shownName } from "@/lib/admin/placeholder"
 import { getProductFormData } from "@/lib/admin/product-form-data"
 import { requireAdmin } from "@/lib/auth/admin"
@@ -22,7 +23,9 @@ export default async function ProductPage({ params }: PageProps<"/admin/products
   const [{ data: product }, formData] = await Promise.all([
     supabase
       .from("products")
-      .select("*, product_options(*), product_images(id, storage_path, sort_order, created_at)")
+      .select(
+        "*, product_options(*), product_images(id, storage_path, sort_order, created_at), bundle_items!bundle_items_bundle_id_fkey(product_id, qty, sort_order)"
+      )
       .eq("id", id)
       .maybeSingle()
       .throwOnError(),
@@ -57,6 +60,14 @@ export default async function ProductPage({ params }: PageProps<"/admin/products
     is_active: product.is_active,
     internal_notes: product.internal_notes ?? "",
     option_groups: groups,
+    has_stock: product.stock_qty !== null,
+    stock_qty: product.stock_qty === null ? "" : String(product.stock_qty),
+    stock_was: product.stock_qty,
+    backorder: product.backorder,
+    is_bundle: product.is_bundle,
+    bundle_items: product.bundle_items
+      .toSorted((a, b) => a.sort_order - b.sort_order)
+      .map((item) => ({ product_id: item.product_id, qty: String(item.qty) })),
   }
 
   const images = product.product_images
@@ -70,12 +81,14 @@ export default async function ProductPage({ params }: PageProps<"/admin/products
       <div className="mb-8">
         <ImageManager productId={product.id} images={images} />
       </div>
+      <ProductLink code={product.code} visible={product.is_active} />
       {/* Keyed by the stored values: a save brings the form back fresh, a photo change does not. */}
       <ProductForm
         key={JSON.stringify(defaults)}
         defaults={defaults}
         categories={formData.categories}
         groupNames={formData.groupNames}
+        components={formData.components}
       />
       <div className="mt-12 border-t pt-4">
         <DeleteProduct id={product.id} name={name} />

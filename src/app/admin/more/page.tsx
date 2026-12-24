@@ -1,16 +1,20 @@
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Hourglass } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 
-import { MORE_ITEMS } from "@/components/admin/nav-items"
+import { StateBadge } from "@/components/admin/badge"
+import { MORE_ITEMS, REVIEWS_PATH } from "@/components/admin/nav-items"
 import { PageHeader } from "@/components/admin/page-header"
 import { SignOutButton } from "@/components/admin/sign-out-button"
+import { countReviews } from "@/lib/admin/count"
+import { countPendingReviews } from "@/lib/admin/reviews"
 import { requireAdmin } from "@/lib/auth/admin"
 
 export const metadata: Metadata = { title: "المزيد" }
 
 export default async function MorePage() {
-  const { email } = await requireAdmin()
+  const { email, supabase } = await requireAdmin()
+  const pendingReviews = await countPendingReviews(supabase)
 
   return (
     <div className="max-w-2xl">
@@ -25,6 +29,12 @@ export default async function MorePage() {
               >
                 <Icon className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
                 <span className="flex-1 font-medium">{label}</span>
+                {href === REVIEWS_PATH && pendingReviews > 0 ? (
+                  <StateBadge icon={Hourglass} tone="accent">
+                    {countReviews(pendingReviews)}
+                    <span className="sr-only"> بانتظار المراجعة</span>
+                  </StateBadge>
+                ) : null}
                 {/* Mirrored: "forward" points to the left in Arabic. */}
                 <ChevronRight
                   className="size-5 shrink-0 text-muted-foreground rtl:-scale-x-100"

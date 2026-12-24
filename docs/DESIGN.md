@@ -165,6 +165,10 @@ A warm, restrained palette: tinted neutrals, one action color, one soft companio
 **The Ribbon Rule.** Rose is the ribbon, not the wrapping paper: actions and selection only, about a
 tenth of any screen.
 
+**The one exception.** The store's announcement is a real cut ribbon: a full `primary` band with a
+dashed `--ribbon-thread` stitch (decoration only) and a notched end. One at a time, never animated.
+Layouts of the store pages: `docs/tasks/16-storefront.md`, section 7.
+
 **The Two Reds Rule.** Never use rose to mean danger, and never use brick as brand color.
 
 ## Typography
@@ -176,6 +180,7 @@ tenth of any screen.
 
 | Role | Tailwind | Size / line height | Weight | Use |
 |---|---|---|---|---|
+| Store title | `text-4xl` | 36px / 1.3 | 600 | Home and product h1, from `lg` |
 | Display | `text-3xl` | 28px / 1.35 | 600 | Net profit figure, success-page title |
 | Headline | `text-2xl` | 24px / 1.4 | 600 | Page title |
 | Section | `text-xl` | 20px / 1.5 | 600 | Section headings, order total |
@@ -227,11 +232,8 @@ in a Chrome preview with the Google Fonts files; task 01 re-checks with the `nex
 ### Screen structure
 
 - **Public header:** the lotus beside the shop name, so products start high on a 360px phone.
-- **Order, step 1:** one sideways-scrolling row of category chips that jump to sections; photo cards
-  in 2 columns (4:5). A category with a single product lays it across both columns. The card opens a
-  bottom sheet with options, quantity and, for wedding favors, event date, quantity, theme notes and
-  reference photo; its button says "اختيار", or "إضافة" when a product has no options and adds
-  directly.
+- **Order, step 1:** the cart: lines with quantity and edit, coupon code, totals. Products are chosen in
+  the store; options and wedding details are edited in a bottom sheet.
 - **Order, step 2:** one column of labelled fields; wilaya and commune open full-height searchable
   sheets on phones.
 - **Order, step 3:** lines, delivery, total, then a sage deposit panel with payment details (between
@@ -274,13 +276,21 @@ Gently rounded, like a poured candle's edge: 10px inputs, 12px buttons, 16px car
 corners on bottom sheets, full pills for chips and status. Base `--radius` is 12px. Borders are 1px;
 selected state is a 2px `rose-deep` outline.
 
-**The lotus line.** A single open lotus drawn as one thin SVG stroke (1.5px at 48px,
-`vector-effect="non-scaling-stroke"`), in `rose`, `aria-hidden`. Allowed places: order page header,
-success page, login, empty states, PWA icon. Never a repeating background, never on every card, never
-a button icon. Her real logo replaces the header mark when supplied (`TODO_CLIENT`).
+**The logo.** Her lotus and swan, redrawn as vectors from her card (`scripts/brand/logo.json`). The full
+logo (`public/brand/logo.svg`: mark, handwriting, "Meryem store") opens the public pages and the admin
+sidebar. The mark alone (`LotusMark`, `text-brand` #FB3769) is for small places: later order steps, login,
+empty states, success page, icons. Never redraw, recolor in the header, stretch or mirror it. `brand`
+is the logo's color only, never text or a control; `primary` stays the action color.
 
-**Imagery.** Product photos are hers and carry the brand. Missing photo: a linen block with the lotus
-line. No stock or generated photos presented as her products.
+**The backdrop** (owner's request, task 15; replaces the earlier "never a repeating background" rule).
+Customer pages, login and 404 sit on her card's marble, with lotus sprays in the top corners and, from
+`lg`, a pond with candles and gifts in each margin (`Backdrop`). Section headings end in a lotus sprig;
+the product list ends in `PondStrip` below `lg`. Everything is `aria-hidden`, behind the content, and
+built by `scripts/brand/build.mjs`. Only the candle flames move, and not with reduced motion. Marble
+stays light enough for AA text. No scenery inside cards, sheets, forms or the admin.
+
+**Imagery.** Product photos are hers and carry the brand. Missing photo: her marble with the logo mark
+in `rose`. No stock or generated photos presented as her products.
 
 ## Components
 

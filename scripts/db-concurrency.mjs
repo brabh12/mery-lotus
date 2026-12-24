@@ -7,6 +7,10 @@
 //   4. create_workshop_booking: more people than seats at once -> never overbooked.
 //   5. Two refunds of the full amount at once on one order -> only one is accepted.
 //   6. check_rate_limit: many hits at once -> exactly `max` are allowed.
+//   7. create_order: many customers for the last ready piece (no back order) -> one gets it.
+//   8. create_order: more customers than a coupon's max_uses -> never used more.
+//   9. Orders with the same products in opposite order, while others are cancelled and reopened
+//      -> no deadlock, and no ready piece lost or invented.
 //
 // Each contended check opens one "holder" transaction that calls the function and stays open,
 // waits until every other session is blocked on a lock (seen in pg_stat_activity), then commits.
@@ -49,8 +53,13 @@ const ID = {
   workshop: "c0c00000-0000-4000-8000-0000000000c4",
   seatsWorkshop: "c0c00000-0000-4000-8000-0000000000c5",
   refundOrder: "c0c00000-0000-4000-8000-0000000000c6",
+  lastPiece: "c0c00000-0000-4000-8000-0000000000c7",
+  stockA: "c0c00000-0000-4000-8000-0000000000c8",
+  stockB: "c0c00000-0000-4000-8000-0000000000c9",
+  coupon: "c0c00000-0000-4000-8000-0000000000ca",
 }
 const RUN = Date.now().toString(36)
+const COUPON = "QACONCURRENCY"
 const PHONE_PREFIX = "05599" // test phones: 05599xxxxx
 
 const monitor = postgres(url, { max: 2, onnotice: () => {}, connection: { application_name: `${APP}-monitor` } })
@@ -133,9 +142,9 @@ async function contended(others, call) {
 // Fixture
 // ---------------------------------------------------------------------------------------------
 async function setup() {
-  const [settings] = await monitor`select orders_open from public.settings where id`
+  const [settings] = await monitor`select orders_open, catalog_visible from public.settings where id`
   await monitor.begin(async (sql) => {
-    await sql`update public.settings set orders_open = true where id`
+    await sql`update public.settings set orders_open = true, catalog_visible = true where id`
     await sql`insert into public.wilayas (code, name_ar) values (${ID.wilaya}, 'QA concurrency')
               on conflict (code) do nothing`
     await sql`insert into public.delivery_companies (id, name, is_default, sort_order)
@@ -145,6 +154,12 @@ async function setup() {
     await sql`insert into public.categories (id, name) values (${ID.category}, 'QA concurrency')`
     await sql`insert into public.products (id, category_id, name, base_price, prep_days)
               values (${ID.product}, ${ID.category}, 'QA concurrency', 2000, 5)`
+    await sql`insert into public.products (id, category_id, name, base_price, prep_days, stock_qty, backorder)
+              values (${ID.lastPiece}, ${ID.category}, 'QA concurrency last', 2000, 5, 1, false),
+                     (${ID.stockA}, ${ID.category}, 'QA concurrency A', 1000, 5, 20, true),
+                     (${ID.stockB}, ${ID.category}, 'QA concurrency B', 1000, 5, 20, true)`
+    await sql`insert into public.coupons (id, code, kind, value, max_uses, once_per_phone)
+              values (${ID.coupon}, ${COUPON}, 'percent', 10, 3, false)`
     await sql`insert into public.workshops (id, title, starts_at, seats, price_per_seat, is_public)
               values (${ID.workshop}, 'QA concurrency', now() + interval '30 days', 50, 3000, true),
                      (${ID.seatsWorkshop}, 'QA concurrency seats', now() + interval '30 days', 3, 3000, true)`
@@ -167,12 +182,14 @@ async function cleanup(settings) {
     await sql`delete from public.workshops where id in (${ID.workshop}, ${ID.seatsWorkshop})`
     await sql`delete from public.orders where customer_name = 'QA concurrency'`
     await sql`delete from public.customers where phone like ${PHONE_PREFIX + "%"}`
-    await sql`delete from public.products where id = ${ID.product}`
+    await sql`delete from public.coupons where id = ${ID.coupon}`
+    await sql`delete from public.products where id in (${ID.product}, ${ID.lastPiece}, ${ID.stockA}, ${ID.stockB})`
     await sql`delete from public.categories where id = ${ID.category}`
     await sql`delete from public.delivery_companies where id = ${ID.company}`
     await sql`delete from public.wilayas where code = ${ID.wilaya} and name_ar = 'QA concurrency'`
     await sql`delete from public.rate_limits where key like ${`qa-concurrency:${RUN}:%`}`
-    if (settings) await sql`update public.settings set orders_open = ${settings.orders_open} where id`
+    if (settings) await sql`update public.settings set orders_open = ${settings.orders_open},
+                                catalog_visible = ${settings.catalog_visible} where id`
   })
 }
 
@@ -274,6 +291,84 @@ async function refundsRace() {
   check(paid === 0, `refunds: the order ends at paid_net 0, never below (got ${paid})`)
 }
 
+async function lastPiece() {
+  const people = 8
+  const { results, blocked } = await contended(people - 1, (sql, i) =>
+    createOrder(sql, {
+      ...orderPayload(`qa-concurrency-${RUN}-last-${i}`, 200 + i),
+      items: [{ product_id: ID.lastPiece, qty: 1 }],
+    })
+  )
+  check(blocked >= people - 1, `stock: ${people - 1} orders queued on the product (saw ${blocked})`)
+  const sold = results.filter((r) => r.ok).length
+  const refused = results.filter((r) => !r.ok && r.code === "ML_OUT_OF_STOCK").length
+  check(sold === 1 && refused === people - 1,
+    `stock: ${people} people for the last piece -> 1 order, ${people - 1} refused (got ${sold} / ${refused})`,
+    JSON.stringify(results.filter((r) => !r.ok && r.code !== "ML_OUT_OF_STOCK")))
+  const [{ left }] = await monitor`select stock_qty as left from public.products where id = ${ID.lastPiece}`
+  check(left === 0, `stock: 0 pieces left (got ${left})`)
+}
+
+async function couponUses() {
+  const people = 8
+  const { results, blocked } = await contended(people - 1, (sql, i) =>
+    createOrder(sql, {
+      ...orderPayload(`qa-concurrency-${RUN}-coupon-${i}`, 300 + i),
+      coupon_code: COUPON,
+    })
+  )
+  check(blocked >= people - 1, `coupon: ${people - 1} orders queued on the coupon (saw ${blocked})`)
+  const used = results.filter((r) => r.ok && r.value.discount === 200).length
+  const refused = results.filter((r) => !r.ok && r.code === "ML_COUPON_USED_UP").length
+  check(used === 3 && refused === people - 3,
+    `coupon: max_uses 3 for ${people} people -> 3 orders, ${people - 3} refused (got ${used} / ${refused})`,
+    JSON.stringify(results.filter((r) => !r.ok && r.code !== "ML_COUPON_USED_UP")))
+}
+
+async function lockOrder() {
+  const sessions = Array.from({ length: N }, () => postgres(url, { max: 1, onnotice: () => {} }))
+  const errors = []
+  try {
+    await Promise.all(
+      sessions.map(async (session, i) => {
+        const items = [
+          { product_id: ID.stockA, qty: 1 },
+          { product_id: ID.stockB, qty: 2 },
+        ]
+        if (i % 2) items.reverse()
+        for (let round = 0; round < 8; round++) {
+          const run = await settle(
+            (async () => {
+              // Few phones on purpose, so the customer rows are contended too.
+              const order = await session.begin(async (sql) => {
+                await asCaller(sql)
+                return createOrder(sql, {
+                  ...orderPayload(`qa-concurrency-${RUN}-lock-${i}-${round}`, 400 + (i % 3)),
+                  items,
+                })
+              })
+              for (const status of ["cancelled", "confirmed", ...(round % 2 ? ["cancelled"] : [])]) {
+                await session`update public.orders set status = ${status} where id = ${order.order_id}`
+              }
+            })()
+          )
+          if (!run.ok) errors.push(run.code)
+        }
+      })
+    )
+  } finally {
+    await Promise.all(sessions.map((s) => s.end({ timeout: 5 })))
+  }
+  check(errors.length === 0, `locks: ${N * 8} orders in opposite product order, cancelled and reopened -> no deadlock`,
+    JSON.stringify([...new Set(errors)]))
+  const rows = await monitor`
+    select p.stock_qty + coalesce(sum(i.stock_taken), 0)::int as pieces
+    from public.products p left join public.order_items i on i.product_id = p.id
+    where p.id in (${ID.stockA}, ${ID.stockB}) group by p.id`
+  check(rows.length === 2 && rows.every((r) => r.pieces === 20),
+    `stock: pieces left + pieces held by orders = 20 for both products (got ${rows.map((r) => r.pieces).join(", ")})`)
+}
+
 async function rateLimit() {
   const key = `qa-concurrency:${RUN}:rate`
   const sessions = Array.from({ length: 20 }, () => postgres(url, { max: 1, onnotice: () => {} }))
@@ -304,6 +399,9 @@ try {
   await sameKeyBooking()
   await seatsNeverOverbooked()
   await refundsRace()
+  await lastPiece()
+  await couponUses()
+  await lockOrder()
   await rateLimit()
 } catch (error) {
   failures += 1

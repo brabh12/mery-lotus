@@ -32,12 +32,14 @@ export function MoneySection({
   depositPercent,
   closed,
   unpriced,
+  couponCode,
 }: {
   amounts: Amounts
   suggestedDeposit: number // from the shop's deposit percentage; 0 when there is none
   depositPercent: number
   closed: boolean // cancelled or returned: nothing more is expected
   unpriced: boolean // a quote with a line still waiting for its price
+  couponCode: string | null
 }) {
   const [editing, setEditing] = useState(false)
   useLayoutEffect(() => () => setEditing(false), [])
@@ -69,6 +71,11 @@ export function MoneySection({
             <bdi dir="ltr">−</bdi> <Money amount={amounts.discount} />
           </Row>
         )}
+        {couponCode && (
+          <Row label="كود التخفيض">
+            <bdi dir="ltr">{couponCode}</bdi>
+          </Row>
+        )}
         <Row label="المجموع" strong className="border-t pt-2">
           {unknown ? later : <Money amount={amounts.total} />}
         </Row>
@@ -91,6 +98,11 @@ export function MoneySection({
           </Row>
         )}
       </Rows>
+      {couponCode && !closed && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          حُسب خصم الكود على المنتجات عند الطلب. إن غيّرتِ المنتجات، راجعي مبلغ الخصم من «تعديل».
+        </p>
+      )}
 
       <SheetFrame open={editing} onClose={() => setEditing(false)} title="الخصم والعربون">
         <AmountsForm

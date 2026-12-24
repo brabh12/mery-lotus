@@ -11,6 +11,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       containerAriaLabel="الإشعارات"
       position="top-center"
       className="toaster group"
+      offset={{ top: "var(--toast-top, 24px)" }}
+      mobileOffset={{ top: "var(--toast-top, 16px)" }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

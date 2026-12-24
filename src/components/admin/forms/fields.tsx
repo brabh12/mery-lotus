@@ -8,6 +8,7 @@ import {
   SelectInput,
   TextAreaInput,
   TextInput,
+  type SelectOption,
 } from "@/components/admin/forms/controls"
 import { Switch } from "@/components/ui/switch"
 
@@ -86,8 +87,12 @@ export function TextareaField<T extends FieldValues>({
 }
 
 export function SelectField<T extends FieldValues>({
-  control, name, label, description, optional, options, placeholder,
-}: Base<T> & { options: { value: string; label: string }[]; placeholder?: string }) {
+  control, name, label, description, optional, options, placeholder, onPick,
+}: Base<T> & {
+  options: SelectOption[]
+  placeholder?: string
+  onPick?: (value: string) => void // after the field itself changed
+}) {
   const id = useId()
   return (
     <Controller
@@ -96,6 +101,10 @@ export function SelectField<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <SelectInput
           {...field}
+          onChange={(value) => {
+            field.onChange(value)
+            onPick?.(value)
+          }}
           id={id}
           label={label}
           hint={description}

@@ -807,3 +807,46 @@ Designed by a consult round (DB/security, UX, QA), built, then reviewed by QA (c
   `customer-orders.tsx`. Both now pass explicit props. Rule: never spread a DB row with a `ref`
   (or `key`) column into JSX.
 - The `normalize_phone_dz` hotfix above stays: harmless, and it makes the function safe to paste.
+
+## Task 15 — Logo and decoration (2026-12-24)
+- Logo source: a 986x610 JPEG of her card. The mark is a curve fit of its centre lines; the handwriting is
+  a smoothed trace. If she has the designer's vector file (AI, SVG, PDF), use it in `scripts/brand/logo.json`.
+- Rebuild the brand files with `node scripts/brand/build.mjs`. The logo uploaded in the admin settings is
+  still not shown on `/order`.
+- Follow-ups (client): real delivery fees (customers see 0 دج today), payment details, photos for the
+  products without one, confirmation of the 30% deposit.
+- Follow-ups (conversion): products with a photo first, a WhatsApp link on the first screen, the
+  option names on the cards, the deposit mentioned before step 3.
+- Follow-ups (SEO, once the domain is known): `robots.ts`, `sitemap.ts`, a title per workshop.
+
+## Task 16 — Store, offers, reviews, stock (2026-12-24)
+### Deployment order
+1. Apply `20261224120000_storefront.sql` to the real project. The old code keeps working with it (by reading; not run).
+2. Then deploy the code. The other way round, the store pages build but only show a retry.
+3. Check the canonical links and `/sitemap.xml`: the site URL comes from `VERCEL_PROJECT_PRODUCTION_URL`.
+
+### Decisions
+- The spec, contract and design direction are in `docs/tasks/16-storefront.md`.
+- A coupon never applies to a discounted product, a bundle or a quote line. The cart preview does not check
+  "once per phone" (it would reveal who used a code): `create_order` does, when the order is sent.
+- A coupon's amount is fixed when the order is placed. If the owner removes lines it is capped at what is
+  left, and the order page asks her to review it; it is not recomputed.
+- A ribbon published with an offer follows it: same dates, off when the offer is stopped, deleted, or
+  its amount or code changes (the old text would be wrong). A
+  ribbon made with «نشر إعلان» on an existing offer is separate and must be stopped by hand.
+- A cached page may show a scheduled discount up to 5 minutes late. Prices charged are always exact.
+- A refused order brings the current catalog back with it. Do not use `updateTag` in `submitOrder`: right
+  after a deployment it restarted the form and lost the message explaining the refusal.
+- `ml.order-sent.v1` (localStorage) keeps the lines of a send without an answer, so a repeated send never
+  swallows what was added to the cart since.
+
+### Follow-ups
+- Link ribbons made with «نشر إعلان» to their offer, so they stop with it too.
+- Reopening a cancelled order can take a coupon one use above its limit (owner only): add a warning.
+- Saving a discount is several writes, not one transaction; it stays off until its products are saved.
+- In orders typed by the owner, ready pieces still count preparation days, and the suggested deposit uses
+  the subtotal before the discount.
+- An unknown review link answers 200 with a notice (noindex), not 404.
+- `scripts/db-concurrency.mjs` passed on a throwaway local Postgres; it does not cover `admin_create_order`.
+- Client: delivery fees (0 دج today, 5 wilayas), payment details, 30% deposit, photos, stock counts, review
+  of the Arabic copy.

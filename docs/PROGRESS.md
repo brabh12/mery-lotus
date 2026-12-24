@@ -95,3 +95,28 @@
 - New migration `20261201100000_photo_requests.sql` (flags, `orders.photo_request`, `request_photo` kind, `get_public_catalog` / `create_order` / `_order_result`), test file `14_photo_requests` (52 assertions), `src/lib/schemas/order.check.ts`.
 - `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run db:test` (395 assertions) pass; browser QA at 360/1280px against a fake Supabase: 6 scenarios pass, its 4 bugs and the QA review's 5 findings fixed.
 - All migrations on the real project and recorded in its migration history (repair, 2026-12-01). Open: pre-existing undo-under-sheet issue; copy needs client review. See `docs/NOTES.md` (Task 14).
+
+## 15 — Original logo and decorated backdrop (done)
+- Her logo redrawn as a vector from her card; used in the public header, admin sidebar, login, empty states, success animation, favicon and PWA icons, offline page.
+- Marble, lotus sprays, pond scenes, heading sprigs (`public/brand`, built by `scripts/brand/build.mjs`) on `/order`, `/atelier`, login and 404; `docs/DESIGN.md` updated.
+- Link preview image and Open Graph tags, canonical on `/order`, clearer title and description.
+- Open: not checked on a real phone; follow-ups in `docs/NOTES.md` (Task 15).
+
+## 16 — Full store, offers and the announcement ribbon (done locally, not deployed)
+- Store pages: home, shop with search and filters, category, product, moderated reviews; `/order` is now cart → details → summary with coupon codes. Sitemap, robots, structured titles.
+- Admin: `/admin/offers` (announcement ribbon, discounts, coupon codes), `/admin/reviews`, bundles, ready stock, «+» shortcuts.
+- Migration `20261224120000_storefront.sql` (promotions, coupons, announcements, bundles, stock, reviews; every price computed in the database) and `16_storefront` tests.
+- `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run db:test` (639 assertions) pass; independent money/security review and browser QA on a local fake backend.
+- Open: nothing committed, migration not on the real project (apply it BEFORE the code). See `docs/NOTES.md` (Task 16).
+
+### Task 16: QA pass after the migration (2026-12-24)
+- The storefront migration is applied on the real database (checked read-only as `anon`); lint, tsc, build and the 639 database assertions pass.
+- Fixed: a lost first tap after correcting a field in the order and booking forms. Blur validation moved the page between press and release; it now runs after the tap (`src/lib/after-tap.ts`).
+- Fixed: the home page showed one product when only one was new. New pieces now lead the rest of the catalog until there are four of them.
+- Fixed: "how to order" mentioned ready pieces when the store has none.
+- Run on the demo database: search, cart, coupon, order, admin view, cancel (stock returned), announcement, workshop booking. Open: real phone, delivery fees, payment details.
+
+## 17 — Product categories easier to find (done locally, not deployed)
+- Add, edit, hide, reorder and delete already existed at `/admin/products/categories` (task 06). It now has its own entry, «فئات المنتجات», under «المزيد».
+- An active category that the store does not list (no products, or all switched off) now says why.
+- No database change. Delete rules unchanged: only a category without products, past orders or a discount.

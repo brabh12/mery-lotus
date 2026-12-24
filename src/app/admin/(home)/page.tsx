@@ -1,3 +1,4 @@
+import { ChevronRight, Star } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
 
@@ -6,8 +7,11 @@ import { DueList } from "@/components/admin/home/due-list"
 import { HomeSection, QuietNote } from "@/components/admin/home/home-section"
 import { TodayWorkshops } from "@/components/admin/home/today-workshops"
 import { WaitingOrders } from "@/components/admin/home/waiting-orders"
+import { REVIEWS_PATH } from "@/components/admin/nav-items"
 import { PageHeader } from "@/components/admin/page-header"
 import { textButton } from "@/components/order/ui"
+import { countReviews } from "@/lib/admin/count"
+import { countPendingReviews } from "@/lib/admin/reviews"
 import { requireAdmin } from "@/lib/auth/admin"
 import { formatDate, shopToday } from "@/lib/format-date"
 import { expensesHref, financeHref, monthRange, type Period } from "@/lib/finance/period"
@@ -31,17 +35,32 @@ export default async function AdminHomePage() {
   const month: Period = { key: "month", ...monthRange(today) }
   const lastMonth = monthRange(today, -1)
 
-  const [due, waiting, workshops, summary, previous] = await Promise.all([
+  const [due, waiting, workshops, summary, previous, pendingReviews] = await Promise.all([
     loadDueOrders(supabase, today),
     loadWaitingOrders(supabase),
     loadTodayWorkshops(supabase, today),
     loadSummary(supabase, month),
     loadSummary(supabase, lastMonth),
+    countPendingReviews(supabase),
   ])
 
   return (
     <div className="max-w-2xl lg:max-w-none">
       <PageHeader title="الرئيسية" description={formatDate(new Date(), "EEEE d MMMM yyyy")} />
+
+      {pendingReviews > 0 ? (
+        <Link
+          href={REVIEWS_PATH}
+          className="mb-6 flex min-h-12 items-center gap-3 rounded-2xl border bg-card px-4 py-2 transition-colors hover:bg-accent active:bg-accent"
+        >
+          <Star className="size-5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden />
+          <span className="flex-1">
+            <span className="font-medium">{countReviews(pendingReviews)}</span> بانتظار مراجعتكِ
+          </span>
+          {/* Mirrored: "forward" points to the left in Arabic. */}
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground rtl:-scale-x-100" strokeWidth={1.75} aria-hidden />
+        </Link>
+      ) : null}
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-6">
         <div className="flex min-w-0 flex-col gap-8">

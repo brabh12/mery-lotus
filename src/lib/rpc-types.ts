@@ -21,9 +21,19 @@ export type CatalogOption = {
   price_delta: number // 0 for custom-quote products
 }
 
+// The running promotion with the lowest price for a product (task 16).
+export type CatalogPromotion = {
+  name: string
+  kind: "percent" | "fixed_price"
+  value: number // percent, or the price that replaces base_price (option deltas are added)
+  ends_at: string | null // instant
+}
+
 export type CatalogProduct = {
   id: string
+  code: number // /product/<code>
   category_id: string
+  created_at: string // instant
   name: string
   description: string | null
   base_price: number | null // null for custom-quote products
@@ -32,10 +42,27 @@ export type CatalogProduct = {
   is_wedding: boolean
   options: CatalogOption[]
   images: { path: string; alt: string | null }[] // paths in the product-images bucket
+  promotion: CatalogPromotion | null // always null for custom-quote products
+  stock_qty: number | null // ready pieces; null: always made to order
+  backorder: boolean // stock too low: true = made to order, false = sold out
+  is_bundle: boolean
+  bundle_items: { product_id: string; code: number | null; name: string; qty: number }[] // code null: not on sale alone
+  bundle_value: number | null // price of the contents bought one by one today; null unless above base_price
+  rating: { average: number; count: number } | null // published reviews; one decimal
+}
+
+// Running now or starting within the hour: compare the instants with the clock before showing.
+export type PublicAnnouncement = {
+  id: string
+  message: string
+  href: string | null // path inside the site
+  starts_at: string
+  ends_at: string | null
 }
 
 export type PublicCatalog = {
   today: string
+  next_promotion_at: string | null // start of the next scheduled promotion
   settings: {
     shop_name: string
     logo_path: string | null
@@ -51,7 +78,8 @@ export type PublicCatalog = {
     catalog_visible: boolean // false: categories and products come back empty
     photo_requests_enabled: boolean
   } | null
-  categories: { id: string; name: string; description: string | null }[]
+  announcements: PublicAnnouncement[] // newest first, at most 5; sent even when the catalog is hidden
+  categories: { id: string; code: number; name: string; description: string | null }[]
   products: CatalogProduct[]
   // Fees of the default offer, for display only (null = not offered). create_order recomputes.
   wilayas: { code: number; name: string; home_fee: number | null; office_fee: number | null }[]
@@ -83,6 +111,9 @@ export type CreateOrderPayload = {
   // 1..30 lines (0..30 with a photo request), qty 1..1000
   items: { product_id: string; qty: number; option_ids?: string[] }[]
   photo_request?: { description: string } | null // 3..500 chars; photos are uploaded after
+  coupon_code?: string | null
+  // What the customer saw. Only compared: a different computed total raises ML_PRICE_CHANGED.
+  expected_total?: number | null
 }
 
 export type CreateOrderResult = {
@@ -90,13 +121,62 @@ export type CreateOrderResult = {
   ref: string // ML-YYYY-NNNN
   status: OrderStatus // 'awaiting_deposit' when a deposit is due, otherwise 'new'
   is_quote: boolean
-  subtotal: number
+  subtotal: number // after promotions
   delivery_fee: number
+  discount: number // coupon
+  coupon_code: string | null
   total: number
   deposit_required: number
   due_date: string
   photo_request: boolean // the order carries a photo request (its photos may be uploaded)
   duplicate: boolean // true when the idempotency key was already used
+}
+
+// check_coupon(p_code, p_items, p_phone?) — service role only.
+export type CouponErrorCode =
+  | "ML_COUPON_INVALID"
+  | "ML_COUPON_EXPIRED"
+  | "ML_COUPON_USED_UP" // also: already used by this phone number
+  | "ML_COUPON_MINIMUM"
+  | "ML_COUPON_NOT_APPLICABLE" // every line is already reduced
+  | "ML_COUPON_QUOTE"
+export type CouponCheck =
+  | {
+      ok: true
+      code: string
+      kind: "percent" | "amount"
+      value: number
+      min_subtotal: number
+      discount: number
+    }
+  | { ok: false; reason: CouponErrorCode; min_subtotal: number | null }
+
+// ---------------------------------------------------------------------------------------------
+// Reviews
+// ---------------------------------------------------------------------------------------------
+// get_product_reviews(p_code)
+export type PublicReview = {
+  id: string
+  rating: number
+  body: string | null
+  display_name: string
+  created_at: string
+}
+
+// get_review_form(p_token) — service role only. null: unknown token or order not delivered.
+export type ReviewForm = {
+  ref: string
+  first_name: string
+  products: { product_id: string; name: string; image_path: string | null; reviewed: boolean }[]
+}
+
+// submit_review(payload) — service role only. Returns { status: "pending" }.
+export type SubmitReviewPayload = {
+  token: string
+  product_id: string
+  rating: number
+  body?: string | null
+  display_name: string
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -117,6 +197,12 @@ export type PublicWorkshop = {
   shop_name: string | null
   whatsapp_number: string | null
 }
+
+// get_public_workshops()
+export type PublicWorkshopCard = Pick<
+  PublicWorkshop,
+  "id" | "title" | "starts_at" | "ends_at" | "place" | "price_per_seat" | "remaining_seats"
+>
 
 // create_workshop_booking(payload) — service role only. Amounts are computed by the database.
 export type CreateWorkshopBookingPayload = {
@@ -203,6 +289,17 @@ export const DB_ERROR_CODES = [
   "ML_CATALOG_HIDDEN",
   "ML_PHOTO_REQUESTS_OFF",
   "ML_INVALID_PHOTO_REQUEST",
+  // Storefront (..._storefront.sql)
+  "ML_OUT_OF_STOCK",
+  "ML_PRICE_CHANGED",
+  "ML_COUPON_INVALID",
+  "ML_COUPON_EXPIRED",
+  "ML_COUPON_USED_UP",
+  "ML_COUPON_MINIMUM",
+  "ML_COUPON_NOT_APPLICABLE",
+  "ML_COUPON_QUOTE",
+  "ML_REVIEW_UNAVAILABLE",
+  "ML_INVALID_BUNDLE",
   // Workshops (..._workshops.sql)
   "ML_WORKSHOP_UNAVAILABLE",
   "ML_WORKSHOP_FULL",

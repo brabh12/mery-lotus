@@ -2,6 +2,7 @@
 import type { Tables } from "@/lib/database.types"
 import { formatDZD, formatNumber } from "@/lib/format"
 import { formatDate } from "@/lib/format-date"
+import { countPieces } from "@/lib/order/text"
 import {
   DELIVERY_TYPES,
   isOrderStatus,
@@ -42,6 +43,7 @@ const FIELD_LABELS: Record<string, string> = {
   delivery_type: "طريقة التوصيل",
   delivery_company_id: "شركة التوصيل",
   tracking_number: "رقم التتبع",
+  coupon_code: "كود التخفيض",
   due_date: "موعد الجاهزية",
   event_date: "تاريخ المناسبة",
   guest_count: "عدد المدعوين",
@@ -79,6 +81,7 @@ function fieldValue(field: string, value: unknown, names: HistoryNames): string 
       return value ? "نعم" : "لا"
     case "customer_phone":
     case "tracking_number":
+    case "coupon_code":
       return ltr(String(value))
     case "customer_instagram":
       return ltr(`@${String(value)}`)
@@ -103,6 +106,18 @@ function itemLabel(item: Data): string {
   return options ? `${String(item.name)} (${options})` : String(item.name)
 }
 
+// Ready pieces a line took or gave back. Older events carry no stock_taken.
+function stockLines(before: unknown, item: Data): string[] {
+  const moved = Number(item.stock_taken ?? 0) - Number(before ?? 0)
+  if (moved === 0) return []
+  const pieces = countPieces(Math.abs(moved))
+  return [
+    moved > 0
+      ? `حُجزت من القطع الجاهزة: ${itemLabel(item)}، ${pieces}`
+      : `أُعيدت إلى القطع الجاهزة: ${itemLabel(item)}، ${pieces}`,
+  ]
+}
+
 function paymentLabel(payment: Data): string {
   const kind = PAYMENT_KINDS[payment.kind as keyof typeof PAYMENT_KINDS] ?? "دفعة"
   const method = PAYMENT_METHODS[payment.method as keyof typeof PAYMENT_METHODS] ?? ""
@@ -118,6 +133,13 @@ export function describeEvent(event: Tables<"order_events">, names: HistoryNames
       return [
         after.source === "form" ? "وصلت الطلبية من نموذج الطلب" : "أُضيفت الطلبية يدوياً",
         `الحالة: ${status(after.status)}، المجموع: ${amount(after.total)}`,
+        ...(typeof after.coupon_code === "string"
+          ? [`كود التخفيض ${ltr(after.coupon_code)}: خصم ${amount(after.discount)}`]
+          : []),
+        ...(Array.isArray(after.items) ? after.items : [])
+          .map(asData)
+          .filter((item) => Number(item.stock_taken) > 0)
+          .map((item) => `من القطع الجاهزة: ${itemLabel(item)}، ${countPieces(Number(item.stock_taken))}`),
         ...(typeof after.photo_request === "string" ? ["مع طلب بالصورة"] : []),
       ]
     case "status_changed":
@@ -136,10 +158,16 @@ export function describeEvent(event: Tables<"order_events">, names: HistoryNames
         )
     case "item_added":
       return [
-        `إضافة منتج: ${itemLabel(after)}، الكمية ${quantity(after.qty)}، سعر القطعة ${amount(after.unit_price)}`,
+        `إضافة منتج: ${itemLabel(after)}، الكمية ${quantity(after.qty)}، سعر القطعة ${amount(after.unit_price)}${
+          after.promotion_name ? ` ضمن «${String(after.promotion_name)}»` : ""
+        }`,
+        ...stockLines(0, after),
       ]
     case "item_removed":
-      return [`حذف منتج: ${itemLabel(before)}، الكمية ${quantity(before.qty)}`]
+      return [
+        `حذف منتج: ${itemLabel(before)}، الكمية ${quantity(before.qty)}`,
+        ...stockLines(before.stock_taken, { ...before, stock_taken: 0 }),
+      ]
     case "item_updated": {
       const changes: string[] = []
       if (before.qty !== after.qty) {
@@ -152,7 +180,13 @@ export function describeEvent(event: Tables<"order_events">, names: HistoryNames
       if (optionNames(before.options) !== optionNames(after.options)) {
         changes.push("تغيير الخيارات")
       }
-      return [`تعديل ${itemLabel(after)}: ${changes.join("، ")}`]
+      if (before.promotion_name && !after.promotion_name) {
+        changes.push(`لم يعد ضمن تخفيض «${String(before.promotion_name)}»`)
+      }
+      return [
+        ...(changes.length ? [`تعديل ${itemLabel(after)}: ${changes.join("، ")}`] : []),
+        ...stockLines(before.stock_taken, after),
+      ]
     }
     case "payment_added":
       return [`تسجيل ${paymentLabel(after)}`]

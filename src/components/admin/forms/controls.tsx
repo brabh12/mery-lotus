@@ -201,6 +201,14 @@ export function NativeSelect({ className, ...select }: ComponentProps<"select">)
   )
 }
 
+export type SelectOption = { value: string; label: string; group?: string }
+
+const renderOption = ({ value, label }: SelectOption) => (
+  <option key={value} value={value}>
+    {label}
+  </option>
+)
+
 // The phone's own picker: faster than a custom list for short sets of choices.
 export function SelectInput({
   id,
@@ -217,7 +225,7 @@ export function SelectInput({
   Omit<ComponentProps<"select">, "id" | "value" | "onChange"> & {
     value: string
     onChange: (value: string) => void
-    options: { value: string; label: string }[]
+    options: SelectOption[]
     placeholder?: string
   }) {
   const field = { id, label, error, hint, optional }
@@ -231,10 +239,11 @@ export function SelectInput({
         onChange={(event) => onChange(event.target.value)}
       >
         {placeholder && <option value="">{placeholder}</option>}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
+        {options.filter((option) => !option.group).map(renderOption)}
+        {[...new Set(options.flatMap((option) => option.group ?? []))].map((group) => (
+          <optgroup key={group} label={group}>
+            {options.filter((option) => option.group === group).map(renderOption)}
+          </optgroup>
         ))}
       </NativeSelect>
     </FieldFrame>

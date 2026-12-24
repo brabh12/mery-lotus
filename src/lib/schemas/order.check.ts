@@ -3,7 +3,9 @@
 import assert from "node:assert/strict"
 
 import {
+  isCouponCode,
   MESSAGES,
+  normalizeCoupon,
   orderSchema,
   submitOrderSchema,
   toCreateOrderPayload,
@@ -25,7 +27,9 @@ const base: SubmitOrderInput = {
   },
   wedding: { event_date: "", guest_count: "", theme_notes: "" },
   notes: "",
+  coupon_code: "",
   honeypot: "",
+  expected_total: null,
   uploads: [],
 }
 
@@ -93,5 +97,17 @@ assert.equal(
   null,
   "no photo request is sent as null"
 )
+
+// Coupon and the total she saw
+assert.equal(normalizeCoupon(" eid ٢٠-26\u200f "), "EID2026", "typed codes are normalised")
+assert.equal(isCouponCode("AB"), false, "2 characters")
+fails({ ...base, items: [item], coupon_code: "eid" }, "a code is sent in capitals")
+fails({ ...base, items: [item], expected_total: 10.5 }, "a total is a whole number")
+const priced = toCreateOrderPayload(
+  submitOrderSchema.parse({ ...base, items: [item], coupon_code: "EID2026", expected_total: 1500 })
+)
+assert.equal(priced.coupon_code, "EID2026")
+assert.equal(priced.expected_total, 1500)
+assert.equal(payload.coupon_code, null, "no coupon is sent as null")
 
 console.log("order schema checks passed")

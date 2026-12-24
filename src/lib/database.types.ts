@@ -40,8 +40,81 @@ export type Database = {
         }
         Relationships: []
       }
+      announcements: {
+        Row: {
+          created_at: string
+          ends_at: string | null
+          id: string
+          is_active: boolean
+          link_id: string | null
+          link_kind: "none" | "offers" | "ready" | "category" | "product" | "workshop" | "photo"
+          message: string
+          starts_at: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          link_id?: string | null
+          link_kind?: "none" | "offers" | "ready" | "category" | "product" | "workshop" | "photo"
+          message: string
+          starts_at?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          link_id?: string | null
+          link_kind?: "none" | "offers" | "ready" | "category" | "product" | "workshop" | "photo"
+          message?: string
+          starts_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bundle_items: {
+        Row: {
+          bundle_id: string
+          product_id: string
+          qty: number
+          sort_order: number
+        }
+        Insert: {
+          bundle_id: string
+          product_id: string
+          qty?: number
+          sort_order?: number
+        }
+        Update: {
+          bundle_id?: string
+          product_id?: string
+          qty?: number
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bundle_items_bundle_id_fkey"
+            columns: ["bundle_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bundle_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
+          code: number
           created_at: string
           description: string | null
           id: string
@@ -51,6 +124,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          code?: number
           created_at?: string
           description?: string | null
           id?: string
@@ -60,6 +134,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          code?: number
           created_at?: string
           description?: string | null
           id?: string
@@ -104,6 +179,51 @@ export type Database = {
             referencedColumns: ["code"]
           },
         ]
+      }
+      coupons: {
+        Row: {
+          code: string
+          created_at: string
+          ends_at: string | null
+          id: string
+          is_active: boolean
+          kind: "percent" | "amount"
+          max_uses: number | null
+          min_subtotal: number
+          once_per_phone: boolean
+          starts_at: string
+          updated_at: string
+          value: number
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          kind: "percent" | "amount"
+          max_uses?: number | null
+          min_subtotal?: number
+          once_per_phone?: boolean
+          starts_at?: string
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          kind?: "percent" | "amount"
+          max_uses?: number | null
+          min_subtotal?: number
+          once_per_phone?: boolean
+          starts_at?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
       }
       customers: {
         Row: {
@@ -455,12 +575,15 @@ export type Database = {
           id: string
           is_custom_quote: boolean
           line_total: number
+          list_price_snapshot: number | null
           name_snapshot: string
           options_snapshot: Json
           order_id: string
           product_id: string | null
+          promotion_name: string | null
           qty: number
           sort_order: number
+          stock_taken: number
           unit_price_snapshot: number
           updated_at: string
         }
@@ -470,12 +593,15 @@ export type Database = {
           id?: string
           is_custom_quote?: boolean
           line_total?: never
+          list_price_snapshot?: number | null
           name_snapshot: string
           options_snapshot?: Json
           order_id: string
           product_id?: string | null
+          promotion_name?: string | null
           qty: number
           sort_order?: number
+          stock_taken?: number
           unit_price_snapshot?: number
           updated_at?: string
         }
@@ -485,12 +611,15 @@ export type Database = {
           id?: string
           is_custom_quote?: boolean
           line_total?: never
+          list_price_snapshot?: number | null
           name_snapshot?: string
           options_snapshot?: Json
           order_id?: string
           product_id?: string | null
+          promotion_name?: string | null
           qty?: number
           sort_order?: number
+          stock_taken?: number
           unit_price_snapshot?: number
           updated_at?: string
         }
@@ -537,6 +666,8 @@ export type Database = {
         Row: {
           address: string | null
           commune_id: number | null
+          coupon_code: string | null
+          coupon_id: string | null
           created_at: string
           created_by: string | null
           customer_id: string | null
@@ -560,6 +691,7 @@ export type Database = {
           notes: string | null
           photo_request: string | null
           ref: string
+          review_token: string
           source: Database["public"]["Enums"]["order_source"]
           status: Database["public"]["Enums"]["order_status"]
           status_changed_at: string
@@ -573,6 +705,8 @@ export type Database = {
         Insert: {
           address?: string | null
           commune_id?: number | null
+          coupon_code?: string | null
+          coupon_id?: string | null
           created_at?: string
           created_by?: string | null
           customer_id?: string | null
@@ -597,6 +731,7 @@ export type Database = {
           photo_request?: string | null
           /** Assigned by the database (ML-YYYY-NNNN) when omitted. */
           ref?: string
+          review_token?: string
           source?: Database["public"]["Enums"]["order_source"]
           status?: Database["public"]["Enums"]["order_status"]
           status_changed_at?: string
@@ -612,6 +747,8 @@ export type Database = {
         Update: {
           address?: string | null
           commune_id?: number | null
+          coupon_code?: string | null
+          coupon_id?: string | null
           created_at?: string
           created_by?: string | null
           customer_id?: string | null
@@ -635,6 +772,7 @@ export type Database = {
           notes?: string | null
           photo_request?: string | null
           ref?: string
+          review_token?: string
           source?: Database["public"]["Enums"]["order_source"]
           status?: Database["public"]["Enums"]["order_status"]
           status_changed_at?: string
@@ -651,6 +789,13 @@ export type Database = {
             columns: ["commune_id"]
             isOneToOne: false
             referencedRelation: "communes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
             referencedColumns: ["id"]
           },
           {
@@ -814,53 +959,145 @@ export type Database = {
       }
       products: {
         Row: {
+          backorder: boolean
           base_price: number
           category_id: string
+          code: number
           created_at: string
           description: string | null
           id: string
           internal_notes: string | null
           is_active: boolean
+          is_bundle: boolean
           is_custom_quote: boolean
           is_wedding: boolean
           name: string
           prep_days: number
           sort_order: number
+          stock_qty: number | null
           updated_at: string
         }
         Insert: {
+          backorder?: boolean
           base_price?: number
           category_id: string
+          code?: number
           created_at?: string
           description?: string | null
           id?: string
           internal_notes?: string | null
           is_active?: boolean
+          is_bundle?: boolean
           is_custom_quote?: boolean
           is_wedding?: boolean
           name: string
           prep_days?: number
           sort_order?: number
+          stock_qty?: number | null
           updated_at?: string
         }
         Update: {
+          backorder?: boolean
           base_price?: number
           category_id?: string
+          code?: number
           created_at?: string
           description?: string | null
           id?: string
           internal_notes?: string | null
           is_active?: boolean
+          is_bundle?: boolean
           is_custom_quote?: boolean
           is_wedding?: boolean
           name?: string
           prep_days?: number
           sort_order?: number
+          stock_qty?: number | null
           updated_at?: string
         }
         Relationships: [
           {
             foreignKeyName: "products_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      promotion_products: {
+        Row: {
+          product_id: string
+          promotion_id: string
+        }
+        Insert: {
+          product_id: string
+          promotion_id: string
+        }
+        Update: {
+          product_id?: string
+          promotion_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promotion_products_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "promotion_products_promotion_id_fkey"
+            columns: ["promotion_id"]
+            isOneToOne: false
+            referencedRelation: "promotions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      promotions: {
+        Row: {
+          category_id: string | null
+          created_at: string
+          ends_at: string | null
+          id: string
+          is_active: boolean
+          kind: "percent" | "fixed_price"
+          name: string
+          scope: "products" | "category"
+          starts_at: string
+          updated_at: string
+          value: number
+        }
+        Insert: {
+          category_id?: string | null
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          kind: "percent" | "fixed_price"
+          name: string
+          scope: "products" | "category"
+          starts_at?: string
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          category_id?: string | null
+          created_at?: string
+          ends_at?: string | null
+          id?: string
+          is_active?: boolean
+          kind?: "percent" | "fixed_price"
+          name?: string
+          scope?: "products" | "category"
+          starts_at?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promotions_category_id_fkey"
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "categories"
@@ -888,6 +1125,57 @@ export type Database = {
           window_start?: string
         }
         Relationships: []
+      }
+      reviews: {
+        Row: {
+          body: string | null
+          created_at: string
+          display_name: string
+          id: string
+          order_id: string
+          product_id: string
+          rating: number
+          status: "pending" | "published" | "hidden"
+          updated_at: string
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          display_name: string
+          id?: string
+          order_id: string
+          product_id: string
+          rating: number
+          status?: "pending" | "published" | "hidden"
+          updated_at?: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          display_name?: string
+          id?: string
+          order_id?: string
+          product_id?: string
+          rating?: number
+          status?: "pending" | "published" | "hidden"
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reviews_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       settings: {
         Row: {
@@ -1178,6 +1466,10 @@ export type Database = {
         }
         Returns: Json
       }
+      check_coupon: {
+        Args: { p_code: string; p_items: Json; p_phone?: string }
+        Returns: Json
+      }
       check_rate_limit: {
         Args: { p_key: string; p_max: number; p_window: string }
         Returns: boolean
@@ -1204,7 +1496,10 @@ export type Database = {
         }
         Returns: Json
       }
+      get_product_reviews: { Args: { p_code: number }; Returns: Json }
       get_public_catalog: { Args: never; Returns: Json }
+      get_public_workshops: { Args: never; Returns: Json }
+      get_review_form: { Args: { p_token: string }; Returns: Json }
       is_admin: { Args: never; Returns: boolean }
       normalize_phone_dz: { Args: { p: string }; Returns: string }
       shop_period_bounds: {
@@ -1223,6 +1518,7 @@ export type Database = {
           name: string
         }[]
       }
+      submit_review: { Args: { payload: Json }; Returns: Json }
     }
     Enums: {
       delivery_type: "home" | "office"

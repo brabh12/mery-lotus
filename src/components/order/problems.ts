@@ -1,5 +1,7 @@
 // What the customer reads when sending fails, and where to take her to fix it.
-import type { SubmitFailure } from "@/app/order/actions"
+import type { CouponResult, SubmitFailure } from "@/app/order/actions"
+import { formatDZD } from "@/lib/format"
+import type { CouponErrorCode } from "@/lib/rpc-types"
 import { MESSAGES } from "@/lib/schemas/order"
 import type { Step } from "@/components/order/step-progress"
 
@@ -11,6 +13,7 @@ export type Problem = {
   step?: Step // where the fix is
   contact?: boolean // offer WhatsApp
   refresh?: boolean // the catalog on screen is out of date
+  totals?: number // the total she had confirmed, shown beside the new one
 }
 
 const UNAVAILABLE: Problem = {
@@ -29,6 +32,52 @@ const CHANGED_PRODUCTS: Problem = {
   message: "تغيّرت بعض المنتجات منذ اختياركِ. راجعي طلبيتكِ ثم أعيدي الإرسال.",
   step: 1,
   refresh: true,
+}
+
+// Coupon refusals, by the coupon field and after a refused order.
+export function couponMessage(result: Extract<CouponResult, { ok: false }>): string {
+  switch (result.reason) {
+    case "ML_COUPON_INVALID":
+      return "هذا الكود غير صحيح أو غير مفعّل. تحققي من كتابته."
+    case "ML_COUPON_EXPIRED":
+      return "انتهت صلاحية هذا الكود."
+    case "ML_COUPON_USED_UP":
+      return "سبق استعمال هذا الكود ولم يعد متاحاً."
+    case "ML_COUPON_MINIMUM":
+      return result.min_subtotal
+        ? `يُطبَّق هذا الكود ابتداءً من ${formatDZD(result.min_subtotal)} من المنتجات غير المخفّضة.`
+        : "لم تبلغ طلبيتكِ الحد الأدنى لهذا الكود."
+    case "ML_COUPON_NOT_APPLICABLE":
+      return "لا يشمل الكود المنتجات المخفّضة والعلب."
+    case "ML_COUPON_QUOTE":
+      return "لا يُطبَّق الكود على المنتجات حسب الطلب."
+    case "rate_limited":
+      return "وصلتنا عدة محاولات خلال وقت قصير. أعيدي المحاولة لاحقاً."
+    case "unavailable":
+      return "تعذّر التحقق من الكود. أعيدي المحاولة."
+  }
+}
+
+const COUPON_REFUSALS = new Set<string>([
+  "ML_COUPON_INVALID",
+  "ML_COUPON_EXPIRED",
+  "ML_COUPON_USED_UP",
+  "ML_COUPON_MINIMUM",
+  "ML_COUPON_NOT_APPLICABLE",
+  "ML_COUPON_QUOTE",
+])
+export const isCouponRefusal = (reason: ProblemReason): reason is CouponErrorCode =>
+  COUPON_REFUSALS.has(reason)
+
+// A line that asks for more ready pieces than there are.
+export function soldOutProblem(name?: string): Problem {
+  return {
+    message: name
+      ? `الكمية المطلوبة من «${name}» غير متوفرة. أنقصي الكمية أو احذفي المنتج.`
+      : "نفدت كمية أحد المنتجات. راجعي سلتكِ ثم أعيدي الإرسال.",
+    step: 1,
+    refresh: true,
+  }
 }
 
 const PROBLEMS: Partial<Record<ProblemReason, Problem>> = {
@@ -53,6 +102,10 @@ const PROBLEMS: Partial<Record<ProblemReason, Problem>> = {
     step: 2,
     refresh: true,
   },
+  ML_PRICE_CHANGED: {
+    message: "تغيّر سعر طلبيتكِ. راجعي المجموع الجديد قبل الإرسال.",
+    refresh: true,
+  },
   ML_PRODUCT_UNAVAILABLE: CHANGED_PRODUCTS,
   ML_INVALID_OPTIONS: CHANGED_PRODUCTS,
   ML_INVALID_ITEMS: CHANGED_PRODUCTS,
@@ -74,6 +127,10 @@ const PROBLEMS: Partial<Record<ProblemReason, Problem>> = {
 }
 
 export function problemFor(reason: ProblemReason, hasContact: boolean): Problem {
+  if (isCouponRefusal(reason)) {
+    const why = couponMessage({ ok: false, reason, min_subtotal: null })
+    return { message: `${why} راجعي المجموع الجديد قبل الإرسال.` }
+  }
   const problem = PROBLEMS[reason] ?? UNAVAILABLE
   return !hasContact && problem.withoutContact
     ? { ...problem, message: problem.withoutContact }
