@@ -8,6 +8,7 @@ import { ADMIN_MESSAGES } from "@/lib/admin/messages"
 import type { ActionResult } from "@/lib/admin/result"
 import { requireAdmin } from "@/lib/auth/admin"
 import { CATALOG_TAG } from "@/lib/catalog"
+import { dbErrorCode } from "@/lib/rpc-types"
 
 export type AdminContext = Awaited<ReturnType<typeof requireAdmin>>
 
@@ -21,7 +22,8 @@ export class ActionError extends Error {
   }
 }
 
-const CATALOG_SECTIONS = ["/admin/products", "/admin/settings"]
+// Workshops: the home page lists the open ones.
+const CATALOG_SECTIONS = ["/admin/products", "/admin/settings", "/admin/offers", "/admin/reviews", "/admin/workshops"]
 
 // Postgres / PostgREST error codes an action can word for its own table.
 export type DbMessages = Partial<Record<"23505" | "23503" | "23514" | "PGRST116", string>>
@@ -63,8 +65,8 @@ export async function adminAction<Schema extends z.ZodType, Result = void>(
 
     const data = await handler(parsed.data, context)
     for (const path of options.revalidate ?? []) revalidatePath(path, "layout")
-    // Products, categories, settings, delivery and wilayas all live under these two sections and
-    // all feed the public order form: expire its cached catalog so the change shows at once.
+    // Products, categories, settings, delivery, wilayas, offers and reviews all live under these
+    // sections and all feed the store: expire its cached catalog so the change shows at once.
     if (options.revalidate?.some((path) => CATALOG_SECTIONS.some((s) => path.startsWith(s)))) {
       updateTag(CATALOG_TAG)
     }
@@ -78,6 +80,9 @@ export async function adminAction<Schema extends z.ZodType, Result = void>(
     const known =
       code && (options.dbMessages?.[code as keyof DbMessages] ?? DEFAULT_DB_MESSAGES[code])
     if (known) return { ok: false, error: known }
+    if (dbErrorCode(error as { message?: string }) === "ML_INVALID_BUNDLE") {
+      return { ok: false, error: ADMIN_MESSAGES.invalidBundle }
+    }
 
     console.error("admin action failed", error)
     return { ok: false, error: ADMIN_MESSAGES.unavailable }

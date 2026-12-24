@@ -14,11 +14,17 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }]
-  },
-  // The site has no home page: the Instagram bio links to /order. Temporary, so it can change later.
-  async redirects() {
-    return [{ source: "/", destination: "/order", permanent: false }]
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The address of a review page is its key: it must not travel to other sites or to search.
+      {
+        source: "/review/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+    ]
   },
   partialPrefetching: true,
   images: {

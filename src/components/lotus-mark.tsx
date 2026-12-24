@@ -1,19 +1,33 @@
 import { cn } from "@/lib/utils"
 
-// The brand's one motif: an open lotus drawn as a single thin line.
-// Placeholder until her logo arrives (TODO_CLIENT). Allowed places are listed in docs/DESIGN.md.
-export const LOTUS_PATH = [
-  "M24 9C28.6 14 30.6 19 30.6 23.8C30.6 29.4 28 33.6 24 36C20 33.6 17.4 29.4 17.4 23.8C17.4 19 19.4 14 24 9Z",
-  "M24 36C15.6 35.6 10 28.6 10 17.2C13.6 17.9 16.4 19.6 18.4 22",
-  "M24 36C32.4 35.6 38 28.6 38 17.2C34.4 17.9 31.6 19.6 29.6 22",
-  "M24 36C16.2 40.6 7.6 37.4 3 28.2C6.4 27 9.4 26.9 12.2 27.6",
-  "M24 36C31.8 40.6 40.4 37.4 45 28.2C41.6 27 38.6 26.9 35.8 27.6",
-].join("")
+// The lotus and swan of the owner's logo, one entry per stroke. Same drawing as
+// scripts/brand/logo.json. The full logo with her handwriting is public/brand/logo.svg.
+export const LOTUS_STROKES = [
+  "M612 38C490.4 121.4 331.3 443.9 534.2 541.5C548.6 548.5 564.7 551.8 580 556",
+  "M612 38C719.8 111.8 869.1 377.1 757.7 502.4C729.4 534.3 698.4 543.7 660 556",
+  "M304 125C293.6 165.6 282.5 206.3 284.6 248.6C286.5 287.5 300.9 348.7 319 383.4C334.3 412.6 393.2 485.8 419 506.3C439.8 522.8 464.7 534.7 489.8 543.3C514.2 551.7 553.2 553.8 580 556",
+  "M304 125C310.1 154.1 312.8 183.1 322.3 211.5C374.5 366.6 511.2 394.9 564 510C570.8 524.6 573.9 540.5 578 556",
+  "M304 125C341.1 174.8 397.8 231.8 458 250",
+  "M177 332C185.5 382.1 174.8 389 198.7 444.3C250.4 563.5 413.5 671.9 542.4 632.1C569.4 623.8 582.2 611.5 605 598",
+  "M177 332C199.6 359.8 189.9 357.7 202.7 377.4C228.9 418 338.1 483.1 384.2 498.8C400.1 504.2 404.6 503 425 511",
+  "M177 332C223.1 365.4 263.1 374.2 318 385",
+  "M925 125C933.6 157.3 945.6 188.8 947.8 222.4C950.9 268.2 938.6 346.7 917 387.1C904.9 409.8 878.4 444.8 861.2 464.7C839.9 489.3 816.1 513.7 787.1 529.5C744.5 552.7 706.7 553.5 660 556",
+  "M925 125C916.9 161.5 923.5 170.8 909.8 212.5C848.2 399 686.3 398.4 660 556",
+  "M925 125C884.5 183.2 842.4 225.2 775 252",
+  "M1063 337C1041 364.1 1048.7 365.6 1035.4 384.7C1008.8 423 901.3 489.8 856.2 501.8C842.8 505.4 838.9 502.9 818 509",
+  "M1063 337C1020.7 366.9 969.6 383.4 918 388",
+  "M1063 337C1056 389.9 1060.5 408.4 1036.3 460.9C988.8 563.8 871.6 642.1 755.7 640.9C728.8 640.6 707.8 639.4 682.3 628.8C657.1 618.4 637.9 602.6 624.4 578.4C572.9 486.4 692.6 398.5 702.4 323.8C709.3 271.7 652.1 251.3 626.7 288C621.3 295.7 622.5 299.9 620 305",
+  "M622 302C596.3 318 570.7 334 545 350",
+  "M545 350C572 344.3 599 338.7 626 333",
+  "M626 333C623.7 323 621.3 313 619 303",
+]
+
+export const LOTUS_VIEW_BOX = "145 -135 950 950"
 
 export function LotusMark({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 48 48"
+      viewBox={LOTUS_VIEW_BOX}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.5}
@@ -21,9 +35,9 @@ export function LotusMark({ className }: { className?: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
-      className={cn("size-12 shrink-0 text-rose", className)}
+      className={cn("size-12 shrink-0 text-brand", className)}
     >
-      <path d={LOTUS_PATH} vectorEffect="non-scaling-stroke" />
+      <path d={LOTUS_STROKES.join("")} vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }

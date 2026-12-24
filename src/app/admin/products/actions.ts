@@ -3,16 +3,19 @@
 import { randomUUID } from "node:crypto"
 
 import { ActionError, adminAction, type AdminContext } from "@/lib/admin/action"
+import { shownName } from "@/lib/admin/placeholder"
 import { nextSortOrder, saveSortOrder } from "@/lib/admin/reorder"
 import { assertUploaded, createSignedUpload, removeFiles } from "@/lib/admin/storage"
+import { formatNumber } from "@/lib/format"
 import {
   addImageSchema,
   categorySchema,
   imageUploadSchema,
   MAX_PRODUCT_IMAGES,
   productSchema,
+  stockSchema,
 } from "@/lib/schemas/catalog"
-import { idSchema, reorderSchema, toggleSchema } from "@/lib/schemas/fields"
+import { idSchema, parseWholeNumber, reorderSchema, toggleSchema } from "@/lib/schemas/fields"
 
 // Prices saved here apply to new orders only: order lines keep their own snapshot.
 const revalidate = ["/admin/products"]
@@ -62,15 +65,19 @@ export async function deleteCategory(input: unknown) {
     idSchema,
     input,
     async ({ id }, { supabase }) => {
-      const [products, lines] = await Promise.all([
+      const [products, lines, promotions] = await Promise.all([
         supabase.from("products").select("id", { count: "exact", head: true }).eq("category_id", id).throwOnError(),
         supabase.from("order_items").select("id", { count: "exact", head: true }).eq("category_id", id).throwOnError(),
+        supabase.from("promotions").select("id", { count: "exact", head: true }).eq("category_id", id).throwOnError(),
       ])
       if (products.count) {
         throw new ActionError("في هذه الفئة منتجات. انقليها إلى فئة أخرى أولاً.")
       }
       if (lines.count) {
         throw new ActionError("هذه الفئة مرتبطة بطلبيات سابقة. أوقفيها بدلاً من حذفها.")
+      }
+      if (promotions.count) {
+        throw new ActionError("على هذه الفئة تخفيض. احذفيه من صفحة العروض أولاً.")
       }
       await supabase.from("categories").delete().eq("id", id).throwOnError()
     },
@@ -113,15 +120,78 @@ async function writeOptions(supabase: AdminContext["supabase"], productId: strin
   await removal.throwOnError()
 }
 
+type BundleItems = ReturnType<typeof productSchema.parse>["bundle_items"]
+
+// Same idea for the contents of a bundle. The database empties a product that stops being one.
+async function writeBundleItems(supabase: AdminContext["supabase"], bundleId: string, items: BundleItems) {
+  const rows = items.map(({ product_id, qty }, index) => ({
+    bundle_id: bundleId,
+    product_id,
+    qty,
+    sort_order: (index + 1) * 10,
+  }))
+  await supabase.from("bundle_items").upsert(rows).throwOnError()
+  await supabase
+    .from("bundle_items")
+    .delete()
+    .eq("bundle_id", bundleId)
+    .not("product_id", "in", `(${rows.map((row) => row.product_id).join(",")})`)
+    .throwOnError()
+}
+
+const names = (rows: { name: string }[]) => rows.map((row) => `«${shownName(row.name)}»`).join("، ")
+
+async function bundlesContaining(supabase: AdminContext["supabase"], productId: string) {
+  const { data } = await supabase
+    .from("bundle_items")
+    .select("bundle:products!bundle_items_bundle_id_fkey(name)")
+    .eq("product_id", productId)
+    .throwOnError()
+  return data.map((row) => row.bundle)
+}
+
+const STOCK_MOVED = (count: number | null) =>
+  count === null
+    ? "لم يعد لهذا المنتج عدد جاهز. حدّثي الصفحة."
+    : `تغيّر العدد من مكان آخر وصار ${formatNumber(count)}. تحققي منه ثم أعيدي المحاولة.`
+
+// `stock_was` hands the new count to the form, so that trying again compares with it.
+function stockMoved(count: number | null) {
+  const message = STOCK_MOVED(count)
+  return new ActionError(message, { stock_qty: message, ...(count === null ? {} : { stock_was: String(count) }) })
+}
+
 export async function saveProduct(input: unknown) {
   return adminAction(
     productSchema,
     input,
-    async ({ id, option_groups, is_custom_quote, base_price, is_active, ...fields }, { supabase }) => {
+    async (
+      { id, option_groups, is_custom_quote, base_price, is_active, has_stock, stock_qty, stock_was, bundle_items, ...fields },
+      { supabase }
+    ) => {
+      const is_bundle = fields.is_bundle && !is_custom_quote
+      const stock = has_stock && !is_custom_quote ? parseWholeNumber(stock_qty) : null
       const product = {
         ...fields,
         is_custom_quote,
+        is_bundle,
+        is_wedding: fields.is_wedding && !is_bundle,
         base_price: is_custom_quote ? 0 : base_price,
+      }
+
+      if (is_bundle) {
+        const { data: contents } = await supabase
+          .from("products")
+          .select("id, name, is_bundle, is_custom_quote")
+          .in("id", bundle_items.map((item) => item.product_id))
+          .throwOnError()
+        const refused = contents.filter((row) => row.is_bundle || row.is_custom_quote || row.id === id)
+        if (refused.length || contents.length !== new Set(bundle_items.map((item) => item.product_id)).size) {
+          const message = refused.length
+            ? `لا يمكن وضع ${names(refused)} في العلبة: علبة أخرى أو منتج سعره حسب الطلب.`
+            : "أحد منتجات العلبة لم يعد موجوداً. احذفيه من العلبة."
+          throw new ActionError(message, { bundle_items: message })
+        }
       }
 
       if (!id) {
@@ -132,12 +202,13 @@ export async function saveProduct(input: unknown) {
         // Hidden until its options are saved, so a customer never sees half a product.
         const { data } = await supabase
           .from("products")
-          .insert({ ...product, sort_order, is_active: false })
+          .insert({ ...product, stock_qty: stock, sort_order, is_active: false })
           .select("id")
           .single()
           .throwOnError()
         try {
           await writeOptions(supabase, data.id, option_groups)
+          if (is_bundle) await writeBundleItems(supabase, data.id, bundle_items)
           if (is_active) {
             await supabase.from("products").update({ is_active }).eq("id", data.id).throwOnError()
           }
@@ -151,10 +222,20 @@ export async function saveProduct(input: unknown) {
 
       const { data: current } = await supabase
         .from("products")
-        .select("category_id")
+        .select("category_id, stock_qty")
         .eq("id", id)
         .single()
         .throwOnError()
+      if (is_bundle || is_custom_quote) {
+        const bundles = await bundlesContaining(supabase, id)
+        if (bundles.length) {
+          throw new ActionError(`هذا المنتج موجود في ${names(bundles)}. أخرجيه منها أولاً.`)
+        }
+      }
+      const stockChanged = stock !== stock_was
+      if (stockChanged && current.stock_qty !== stock_was) {
+        throw stockMoved(current.stock_qty)
+      }
       const moved = current.category_id !== product.category_id
       const position = moved
         ? {
@@ -174,8 +255,35 @@ export async function saveProduct(input: unknown) {
         .select("id")
         .single()
         .throwOnError()
+      if (is_bundle) await writeBundleItems(supabase, id, bundle_items)
+      if (stockChanged) await writeStock(supabase, id, stock_was, stock)
       return { id }
     },
+    { revalidate }
+  )
+}
+
+// Replaces the count only if it is still the one she saw: an order may have just taken pieces.
+async function writeStock(
+  supabase: AdminContext["supabase"],
+  id: string,
+  from: number | null,
+  to: number | null
+) {
+  const update = supabase.from("products").update({ stock_qty: to }).eq("id", id)
+  const { data } = await (from === null ? update.is("stock_qty", null) : update.eq("stock_qty", from))
+    .select("id")
+    .throwOnError()
+  if (data.length) return
+  const { data: now } = await supabase.from("products").select("stock_qty").eq("id", id).single().throwOnError()
+  throw stockMoved(now.stock_qty)
+}
+
+export async function setProductStock(input: unknown) {
+  return adminAction(
+    stockSchema,
+    input,
+    ({ id, from, to }, { supabase }) => writeStock(supabase, id, from, to),
     { revalidate }
   )
 }
@@ -213,6 +321,10 @@ export async function deleteProduct(input: unknown) {
         .throwOnError()
       if (lines.count) {
         throw new ActionError("هذا المنتج موجود في طلبيات سابقة. أوقفيه بدلاً من حذفه.")
+      }
+      const bundles = await bundlesContaining(supabase, id)
+      if (bundles.length) {
+        throw new ActionError(`هذا المنتج موجود في ${names(bundles)}. أخرجيه منها قبل حذفه.`)
       }
       const { data: images } = await supabase
         .from("product_images")

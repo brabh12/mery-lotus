@@ -10,7 +10,7 @@ export default async function CategoriesPage() {
   const { supabase } = await requireAdmin()
   const { data } = await supabase
     .from("categories")
-    .select("id, name, description, is_active, products(count)")
+    .select("id, name, description, is_active, products(is_active)")
     .order("sort_order")
     .order("name")
     .throwOnError()
@@ -24,7 +24,8 @@ export default async function CategoriesPage() {
           name: category.name,
           description: category.description,
           active: category.is_active,
-          products: category.products[0]?.count ?? 0,
+          products: category.products.length,
+          inStore: category.is_active && category.products.some((product) => product.is_active),
         }))}
       />
     </div>

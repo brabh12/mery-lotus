@@ -1,19 +1,20 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { Suspense } from "react"
 
+import { CartSkeleton } from "@/components/order/cart-skeleton"
 import { OrderWizard } from "@/components/order/order-wizard"
 import { ShopNotice } from "@/components/order/shop-notice"
 import { outlineButton } from "@/components/order/ui"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { getCachedCatalog } from "@/lib/catalog"
+import { getCachedCatalog, type CachedCatalog } from "@/lib/catalog"
 import { clientText } from "@/lib/client-text"
-import type { PublicCatalog } from "@/lib/rpc-types"
 import { whatsappUrl } from "@/lib/whatsapp"
 
 export const metadata: Metadata = {
-  title: "طلبية جديدة · Mery's LotuS",
-  description: "اطلبي من متجر مريم: أعمال يدوية تُحضَّر حسب الطلب.",
+  title: "سلتكِ · Mery's LotuS",
+  robots: { index: false }, // the store pages are the ones to find
 }
 
 export default function OrderPage() {
@@ -24,13 +25,13 @@ export default function OrderPage() {
   )
 }
 
-// The catalog comes from the cache, so the page is prerendered with its products and served
+// The catalog comes from the cache, so the page is prerendered and served
 // from the CDN without a database round trip (BRIEF §6: LCP). See getCachedCatalog().
 async function Order() {
   return <OrderView catalog={await getCachedCatalog()} />
 }
 
-function OrderView({ catalog }: { catalog: PublicCatalog | null }) {
+function OrderView({ catalog }: { catalog: CachedCatalog | null }) {
   const settings = catalog?.settings
 
   if (!catalog || !settings) {
@@ -59,7 +60,11 @@ function OrderView({ catalog }: { catalog: PublicCatalog | null }) {
           clientText(settings.closed_message) ?? "نعتذر منكِ، استقبال الطلبيات متوقف مؤقتاً."
         }
         contactUrl={contactUrl}
-      />
+      >
+        <Button asChild variant="outline" className={`${outlineButton} w-full`}>
+          <Link href="/">العودة إلى المتجر</Link>
+        </Button>
+      </ShopNotice>
     )
   }
 
@@ -96,21 +101,11 @@ function OrderSkeleton() {
   return (
     <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-6 p-4 md:p-6" aria-busy>
       <p className="sr-only" role="status">
-        جارٍ تحميل المنتجات…
+        جارٍ تحميل السلة…
       </p>
-      <div className="flex items-center justify-center gap-3">
-        <Skeleton className="size-12" />
-        <div className="flex flex-col gap-1">
-          <Skeleton className="h-6 w-32" />
-          <Skeleton className="h-5 w-44" />
-        </div>
-      </div>
+      <Skeleton className="h-11 w-full" />
       <Skeleton className="h-10 w-full" />
-      <div className="grid grid-cols-2 gap-3">
-        {[0, 1, 2, 3].map((n) => (
-          <Skeleton key={n} className="aspect-[4/7] w-full rounded-xl" />
-        ))}
-      </div>
+      <CartSkeleton />
     </main>
   )
 }

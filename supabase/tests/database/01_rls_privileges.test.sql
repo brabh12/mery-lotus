@@ -50,7 +50,8 @@ select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}')
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE')),
-  array['get_communes', 'get_delivery_quote', 'get_public_catalog', 'get_public_workshop', 'is_admin'],
+  array['get_communes', 'get_delivery_quote', 'get_product_reviews', 'get_public_catalog',
+        'get_public_workshop', 'get_public_workshops', 'is_admin'],
   'anon can execute only the public read RPCs'
 );
 
@@ -61,8 +62,8 @@ select is(
   array['_add_pct', '_check_period', '_require_admin', 'admin_close_order', 'admin_create_order',
         'admin_delete_order_item', 'admin_list_orders', 'admin_save_order_item',
         'finance_breakdown', 'finance_summary',
-        'finance_trend', 'get_communes', 'get_delivery_quote', 'get_public_catalog',
-        'get_public_workshop', 'is_admin', 'normalize_phone_dz', 'shop_period_bounds', 'shop_today'],
+        'finance_trend', 'get_communes', 'get_delivery_quote', 'get_product_reviews', 'get_public_catalog',
+        'get_public_workshop', 'get_public_workshops', 'is_admin', 'normalize_phone_dz', 'shop_period_bounds', 'shop_today'],
   'authenticated can execute only the allow-listed functions (no create_order, no rate limit)'
 );
 

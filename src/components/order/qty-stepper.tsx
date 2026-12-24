@@ -17,12 +17,14 @@ export function QtyStepper({
   onChange,
   onRemove,
   label,
+  max = MAX_QTY,
   className,
 }: {
   value: number
   onChange: (qty: number) => void
   onRemove?: () => void
   label: string
+  max?: number // fewer than MAX_QTY when only the ready pieces can be ordered
   className?: string
 }) {
   // Non-null only while the field is being edited, so it can be emptied before retyping.
@@ -61,7 +63,7 @@ export function QtyStepper({
         onChange={(event) => {
           const digits = toWesternDigits(event.target.value).replace(/\D/g, "").slice(0, 4)
           setDraft(digits)
-          const qty = Math.min(Number(digits), MAX_QTY)
+          const qty = Math.min(Number(digits), max)
           if (qty >= 1) onChange(qty)
         }}
         onBlur={() => setDraft(null)}
@@ -70,7 +72,7 @@ export function QtyStepper({
         type="button"
         className={stepButton}
         aria-label="زيادة الكمية"
-        disabled={value >= MAX_QTY}
+        disabled={value >= max}
         onClick={() => onChange(value + 1)}
       >
         <Plus aria-hidden className="size-5" />

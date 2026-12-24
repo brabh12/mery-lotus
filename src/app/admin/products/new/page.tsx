@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "منتج جديد" }
 
 export default async function NewProductPage() {
   const { supabase } = await requireAdmin()
-  const [{ categories, groupNames }, settings] = await Promise.all([
+  const [{ categories, groupNames, components }, settings] = await Promise.all([
     getProductFormData(supabase),
     supabase.from("settings").select("default_prep_days").single().throwOnError(),
   ])
@@ -37,6 +37,7 @@ export default async function NewProductPage() {
           <ProductForm
             categories={categories}
             groupNames={groupNames}
+            components={components}
             defaults={{
               id: null,
               name: "",
@@ -49,6 +50,12 @@ export default async function NewProductPage() {
               is_active: true,
               internal_notes: "",
               option_groups: [],
+              has_stock: false,
+              stock_qty: "",
+              stock_was: null,
+              backorder: true,
+              is_bundle: false,
+              bundle_items: [],
             }}
           />
         </>

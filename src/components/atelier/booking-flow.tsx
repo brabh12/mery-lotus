@@ -17,6 +17,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { WorkshopWhen } from "@/components/workshops/when"
+import { afterTap } from "@/lib/after-tap"
 import { countSeats } from "@/lib/finance/text"
 import { formatNumber, normalizePhoneDZ } from "@/lib/format"
 import type { PublicWorkshop } from "@/lib/rpc-types"
@@ -295,6 +296,7 @@ function BookingForm({
             <FieldLabel htmlFor="booking-name">الاسم الكامل</FieldLabel>
             <Input
               {...field}
+              onBlur={() => afterTap(field.onBlur)}
               id="booking-name"
               autoComplete="name"
               maxLength={100}
@@ -324,12 +326,15 @@ function BookingForm({
               className={`${control} text-end tabular-nums`}
               aria-invalid={fieldState.invalid}
               aria-describedby="booking-phone-help booking-phone-error"
-              onBlur={() => {
-                // Show the number the way it will be saved (+213… becomes 0…).
-                const value = normalizePhoneDZ(field.value)
-                if (value !== field.value) field.onChange(value)
-                field.onBlur()
-              }}
+              onBlur={() =>
+                afterTap(() => {
+                  // Show the number the way it will be saved (+213… becomes 0…).
+                  const typed = form.getValues(field.name)
+                  const value = normalizePhoneDZ(typed)
+                  if (value !== typed) field.onChange(value)
+                  field.onBlur()
+                })
+              }
             />
             <FieldDescription id="booking-phone-help">
               رقم محمول نتواصل معكِ عليه لتأكيد الحجز.
@@ -349,6 +354,7 @@ function BookingForm({
             </FieldLabel>
             <Textarea
               {...field}
+              onBlur={() => afterTap(field.onBlur)}
               id="booking-notes"
               maxLength={500}
               className={textArea}

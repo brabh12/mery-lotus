@@ -11,9 +11,16 @@ const plexArabic = IBM_Plex_Sans_Arabic({
   display: "swap",
 })
 
+// Link previews need absolute addresses. Vercel provides the production domain by itself.
+const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL
+
 export const metadata: Metadata = {
+  metadataBase: new URL(productionHost ? `https://${productionHost}` : "http://localhost:3000"),
   title: "Mery's LotuS · متجر مريم",
-  description: "متجر مريم",
+  description: "شموع وهدايا وديكور مصنوعة يدوياً حسب الطلب.",
+  // Pages must not set openGraph: it would replace this one, image included.
+  openGraph: { type: "website", siteName: "Mery's LotuS", locale: "ar_DZ" },
+  twitter: { card: "summary_large_image" },
 }
 
 export const viewport: Viewport = {

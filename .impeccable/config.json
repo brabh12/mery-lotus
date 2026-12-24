@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-11-29T16:30:41.488Z",
         "reason": "agent: ivory/cream base is required by CLAUDE.md and docs/DESIGN.md (background #FAF6EF)"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/components/order/photo-request.tsx"
+        ],
+        "createdAt": "2026-12-01T17:13:58.102Z",
+        "reason": "CTO review: src is set from a local object URL in a ref callback (same pattern as file-upload.tsx); not a placeholder"
       }
     ]
   }

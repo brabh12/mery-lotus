@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 
+import { MORE_ITEMS } from "@/components/admin/nav-items"
 import { PageHeader } from "@/components/admin/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -96,7 +97,7 @@ export function MoreSkeleton() {
     <Busy>
       <PageHeader title="المزيد" />
       <Sheet>
-        {rows(5).map((row) => (
+        {rows(MORE_ITEMS.length).map((row) => (
           <div key={row} className="flex h-14 items-center gap-3 px-4">
             <Skeleton className="size-5" />
             <Skeleton className="h-5 w-28" />

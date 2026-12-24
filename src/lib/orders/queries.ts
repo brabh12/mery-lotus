@@ -2,6 +2,7 @@
 // A failed query throws: the admin error screen offers a retry.
 import "server-only"
 
+import { bestPromotion } from "@/lib/admin/offers/price"
 import type { requireAdmin } from "@/lib/auth/admin"
 import type { Json } from "@/lib/database.types"
 import { shopToday } from "@/lib/format-date"
@@ -49,11 +50,12 @@ export async function listCategories(supabase: Client) {
 }
 
 export async function loadCatalogChoices(supabase: Client): Promise<CatalogChoices> {
-  const [categories, products, options] = await Promise.all([
+  const now = new Date().toISOString()
+  const [categories, products, options, promotions] = await Promise.all([
     listCategories(supabase),
     supabase
       .from("products")
-      .select("id, name, category_id, base_price, is_custom_quote, is_wedding, is_active")
+      .select("id, name, category_id, base_price, is_custom_quote, is_wedding, is_active, is_bundle")
       .order("sort_order")
       .order("name"),
     supabase
@@ -61,12 +63,23 @@ export async function loadCatalogChoices(supabase: Client): Promise<CatalogChoic
       .select("id, product_id, group_name, name, price_delta, is_active")
       .order("sort_order")
       .order("name"),
+    supabase
+      .from("promotions")
+      .select("name, kind, value, scope, category_id, ends_at, promotion_products(product_id)")
+      .eq("is_active", true)
+      .lte("starts_at", now)
+      .or(`ends_at.is.null,ends_at.gt.${now}`),
   ])
+  const running = check(promotions, "promotions").map(({ promotion_products, ...promotion }) => ({
+    ...promotion,
+    product_ids: promotion_products.map((row) => row.product_id),
+  }))
   const allOptions = check(options, "product_options")
   return {
     categories,
     products: check(products, "products").map((product) => ({
       ...product,
+      promotion: bestPromotion(product, running),
       options: allOptions.filter((option) => option.product_id === product.id),
     })),
   }
@@ -107,7 +120,7 @@ export async function loadOrderDetail(
   const order = found.data
   if (!order) return null
 
-  const [items, payments, attachments, events, balance, customer, admins] = await Promise.all([
+  const [items, payments, attachments, events, balance, customer, admins, reviews] = await Promise.all([
     supabase
       .from("order_items")
       .select("*")
@@ -122,7 +135,9 @@ export async function loadOrderDetail(
       ? supabase.from("customers").select("is_blacklisted").eq("id", order.customer_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     supabase.from("admins").select("user_id, display_name"),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("order_id", id),
   ])
+  if (reviews.error) check(reviews, "reviews")
 
   const eventRows = check(events, "order_events")
   if (customer.error) check(customer, "customers") // a missed blacklist badge must not go unnoticed
@@ -194,6 +209,7 @@ export async function loadOrderDetail(
     paid: money.paid_net ?? 0,
     balance: money.balance ?? 0,
     overpaid: money.overpaid ?? 0,
+    reviewCount: reviews.count ?? 0,
     isBlacklisted: customer.data?.is_blacklisted ?? false,
     wilayaName: order.wilaya_code ? (names.wilayas.get(order.wilaya_code) ?? null) : null,
     communeName: order.commune_id ? (names.communes.get(order.commune_id) ?? null) : null,

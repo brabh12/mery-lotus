@@ -82,6 +82,8 @@ function ItemForm({ catalog, line, stored, pending = false, onSave, onRemove }: 
 
   const effective = picked ?? product?.options.filter(isSelected).map((o) => o.id) ?? []
   const listPrice = product && !product.is_custom_quote ? catalogPrice(product, effective) : null
+  const undiscounted = product && listPrice !== null ? catalogPrice({ ...product, promotion: null }, effective) : null
+  const promotion = undiscounted !== listPrice ? (product?.promotion ?? null) : null
   const shownPrice = typed === undefined ? listPrice : typed
 
   const groups = new Map<string, ProductChoice["options"]>()
@@ -131,6 +133,14 @@ function ItemForm({ catalog, line, stored, pending = false, onSave, onRemove }: 
       options_text: optionsText,
       saved_option_ids: saved,
       display_price: display,
+      // The database writes these; until it does, a new line shows the discount it will get.
+      ...(stored
+        ? { list_price: null, promotion_name: null }
+        : {
+            list_price: typed === undefined && promotion ? undiscounted : null,
+            promotion_name: typed === undefined && promotion ? promotion.name : null,
+          }),
+      stock_taken: 0,
       unpriced: quoted && display === 0,
       is_wedding: product?.is_wedding ?? line?.is_wedding ?? false,
     })
@@ -238,12 +248,14 @@ function ItemForm({ catalog, line, stored, pending = false, onSave, onRemove }: 
           ) : listPrice !== null && shownPrice !== listPrice ? (
             <span className="flex flex-wrap items-center gap-x-1">
               <span>
-                سعر القائمة: <Money amount={listPrice} />
+                السعر في المتجر: <Money amount={listPrice} />
               </span>
               <button type="button" className={textButton} onClick={() => setTyped(listPrice)}>
                 استعماله
               </button>
             </span>
+          ) : promotion && listPrice !== null ? (
+            `هذا السعر ضمن تخفيض «${promotion.name}».`
           ) : undefined
         }
       />

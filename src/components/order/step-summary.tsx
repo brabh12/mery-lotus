@@ -4,8 +4,9 @@ import { CalendarCheck, Pencil } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { Money } from "@/components/money"
-import { OptionsText } from "@/components/order/cart-sheet"
+import { DiscountRow, OptionsText } from "@/components/order/cart-step"
 import { FileUpload } from "@/components/order/file-upload"
+import { OldPrice } from "@/components/order/old-price"
 import { PaymentInfo } from "@/components/order/payment-info"
 import { countPhotos, PHOTO_REQUEST_NAME, PhotoStrip } from "@/components/order/photo-request"
 import { textButton } from "@/components/order/ui"
@@ -45,6 +46,7 @@ function Section({
 export function StepSummary({
   values,
   cart,
+  discount,
   settings,
   wilayaName,
   fee,
@@ -57,6 +59,7 @@ export function StepSummary({
 }: {
   values: OrderValues
   cart: Cart
+  discount: number // of the coupon in values.coupon_code; 0 when it does not apply
   settings: NonNullable<PublicCatalog["settings"]>
   wilayaName: string
   fee: number | null
@@ -68,7 +71,8 @@ export function StepSummary({
   onEdit: (step: 1 | 2) => void
 }) {
   const { customer, delivery, wedding, notes, photo_request: photoRequest } = values
-  const total = cart.subtotal + (fee ?? 0)
+  const total = cart.subtotal - discount + (fee ?? 0)
+  const allReady = cart.hasReady && !cart.hasMade
   const paymentInfo = clientText(settings.payment_info)
 
   return (
@@ -94,7 +98,12 @@ export function StepSummary({
                 {line.total === null ? (
                   <span className="text-sm text-muted-foreground">حسب الطلب</span>
                 ) : (
-                  <Money amount={line.total} />
+                  <>
+                    <Money amount={line.total} />
+                    {line.listPrice !== null && (
+                      <OldPrice amount={line.listPrice * line.qty} className="block text-end text-sm" />
+                    )}
+                  </>
                 )}
               </p>
             </li>
@@ -142,6 +151,7 @@ export function StepSummary({
               </dd>
             </div>
           )}
+          {discount > 0 && <DiscountRow code={values.coupon_code} amount={discount} />}
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">التوصيل</dt>
             <dd>{fee === null ? "غير متاح" : <Money amount={fee} />}</dd>
@@ -196,7 +206,7 @@ export function StepSummary({
               </p>
             </div>
             <p className="text-sm">
-              نبدأ التحضير بعد استلام العربون. المبلغ المتبقي بعده:{" "}
+              {allReady ? "نرسلها بعد استلام العربون." : "نبدأ التحضير بعد استلام العربون."} المبلغ المتبقي بعده:{" "}
               <Money amount={Math.max(total - deposit, 0)} />
             </p>
             <div className="border-y border-secondary-foreground/20 py-3">
@@ -233,7 +243,16 @@ export function StepSummary({
         )}
       </section>
 
-      {readyDate && (
+      {cart.hasReady && cart.hasMade && (
+        <p className="rounded-xl border bg-card p-4">تُرسل طلبيتكِ كاملة عند جاهزية كل القطع.</p>
+      )}
+
+      {allReady && !cart.isWedding ? (
+        <p className="flex items-start gap-3 rounded-xl border bg-card p-4">
+          <CalendarCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+          <span className="font-semibold">قطعكِ جاهزة للإرسال بعد تأكيد الطلبية.</span>
+        </p>
+      ) : readyDate && (
         <p className="flex items-start gap-3 rounded-xl border bg-card p-4">
           <CalendarCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
           <span>

@@ -1,16 +1,16 @@
 import { TZDate } from "@date-fns/tz"
 import { format as formatWithDateFns } from "date-fns"
-import { ar } from "date-fns/locale"
+import { arDZ } from "date-fns/locale"
 
 // Every date shown or filtered in the app uses the shop's zone.
 export const SHOP_TIME_ZONE = "Africa/Algiers"
 
 // The only date formatter of the app.
-// Date in the shop's time zone, Arabic month names, Western digits.
+// Date in the shop's time zone, month names as said in Algeria (جانفي), Western digits.
 export function formatDate(value: Date | string | number, pattern = "d MMMM yyyy"): string {
   const timestamp =
     typeof value === "string" ? Date.parse(value) : value instanceof Date ? value.getTime() : value
-  return formatWithDateFns(new TZDate(timestamp, SHOP_TIME_ZONE), pattern, { locale: ar })
+  return formatWithDateFns(new TZDate(timestamp, SHOP_TIME_ZONE), pattern, { locale: arDZ })
 }
 
 // Today in the shop zone, "YYYY-MM-DD".

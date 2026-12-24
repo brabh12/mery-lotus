@@ -29,6 +29,7 @@ export type CategoryRow = {
   description: string | null
   active: boolean
   products: number
+  inStore: boolean // the store lists a category only when it has a visible product
 }
 
 export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
@@ -47,7 +48,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
   return (
     <>
       {ordered.length === 0 ? (
-        <EmptyState title="لا توجد فئات بعد" description="الفئات تجمع منتجاتكِ في نموذج الطلب." action={addButton} />
+        <EmptyState title="لا توجد فئات بعد" description="الفئات تجمع منتجاتكِ في المتجر." action={addButton} />
       ) : (
         <>
           <div className="mb-4 flex flex-wrap gap-2">
@@ -62,6 +63,13 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
                   <span className="font-medium wrap-anywhere">{category.name}</span>
                   <span className="text-sm text-muted-foreground">{countProducts(category.products)}</span>
                   {category.active ? null : <StateBadge icon={EyeOff}>متوقفة</StateBadge>}
+                  {category.active && !category.inStore ? (
+                    <span className="text-sm text-muted-foreground">
+                      {category.products === 0
+                        ? "تظهر في المتجر بعد إضافة منتج إليها."
+                        : "لا تظهر في المتجر لأن كل منتجاتها متوقفة."}
+                    </span>
+                  ) : null}
                 </div>
                 {reordering ? (
                   <MoveButtons name={category.name} index={index} count={ordered.length} onMove={(step) => move(index, step, category.name)} />
@@ -69,7 +77,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
                   <>
                     <ActiveToggle
                       checked={category.active}
-                      label={`إظهار فئة ${category.name} في نموذج الطلب`}
+                      label={`إظهار فئة ${category.name} في المتجر`}
                       action={(active) => setCategoryActive({ id: category.id, active })}
                       success={(active) => (active ? "أصبحت الفئة ظاهرة" : "أُخفيت الفئة ومنتجاتها")}
                     />

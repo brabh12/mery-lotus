@@ -1,8 +1,9 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { ArrowLeft, ChevronUp, CircleAlert, LoaderCircle, MessageCircle } from "lucide-react"
+import { ArrowLeft, CircleAlert, LoaderCircle, MessageCircle } from "lucide-react"
 import dynamic from "next/dynamic"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   useCallback,
@@ -12,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useTransition,
   type ComponentProps,
 } from "react"
 import { useForm, useWatch, type Control } from "react-hook-form"
@@ -19,8 +21,25 @@ import { toast } from "sonner"
 
 import { confirmUploads, fetchDeliveryQuote, submitOrder, type SubmitResult } from "@/app/order/actions"
 import { Money } from "@/components/money"
+import { PondStrip } from "@/components/backdrop"
+import { LotusMark } from "@/components/lotus-mark"
 import { BrandHeader } from "@/components/order/brand-header"
-import { blankOrder, clearDraft, freshOrder, loadDraft, saveDraft } from "@/components/order/draft"
+import { CartSkeleton } from "@/components/order/cart-skeleton"
+import { CartLines, CartTotals, EmptyCart } from "@/components/order/cart-step"
+import { CouponField } from "@/components/order/coupon-field"
+import {
+  blankOrder,
+  clearDraft,
+  finishDraft,
+  readSent,
+  writeSent,
+  freshOrder,
+  loadDraft,
+  onOtherTab,
+  readDraft,
+  saveDraft,
+  updateDraftLines,
+} from "@/components/order/draft"
 import {
   focusFirstError,
   PHOTO_REQUEST_NAME,
@@ -30,14 +49,23 @@ import {
   photoRequestErrors,
   type PhotoRequestErrors,
 } from "@/components/order/photo-request"
-import { problemFor, type Problem, type ProblemReason } from "@/components/order/problems"
-import { ProductGrid } from "@/components/order/product-grid"
+import {
+  isCouponRefusal,
+  problemFor,
+  soldOutProblem,
+  type Problem,
+  type ProblemReason,
+} from "@/components/order/problems"
 import type { ProductSelection } from "@/components/order/product-sheet"
+import { ProductSheet } from "@/components/order/product-sheet"
 import { StepProgress, type Step } from "@/components/order/step-progress"
-import { primaryButton, textButton } from "@/components/order/ui"
+import { focusRing, primaryButton, textButton } from "@/components/order/ui"
 import { uploadFile } from "@/components/order/upload-file"
+import { useCoupon } from "@/components/order/use-coupon"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { mergeLine } from "@/lib/cart/store"
+import type { CachedCatalog } from "@/lib/catalog"
 import {
   buildCart,
   estimateDeposit,
@@ -45,15 +73,15 @@ import {
   lineKey,
   pruneLines,
   withPhotoRequest,
+  type CartLine,
 } from "@/lib/order/pricing"
 import { countPieces } from "@/lib/order/text"
+import { useNow } from "@/lib/order/use-now"
 import { useShopToday } from "@/lib/order/use-shop-today"
-import type { DeliveryQuote, PublicCatalog } from "@/lib/rpc-types"
+import type { DeliveryQuote } from "@/lib/rpc-types"
 import {
   customerSchema,
   deliverySchema,
-  MAX_LINES,
-  MAX_QTY,
   orderSchema,
   type OrderLineValues,
   type OrderValues,
@@ -73,12 +101,8 @@ function StepLoading() {
   )
 }
 
-// Sheets and steps 2 and 3 are downloaded when first needed: the product list is what must
-// open fast.
-const loadProductSheet = () => import("@/components/order/product-sheet")
-const loadCartSheet = () => import("@/components/order/cart-sheet")
-const ProductSheet = dynamic(() => loadProductSheet().then((m) => m.ProductSheet))
-const CartSheet = dynamic(() => loadCartSheet().then((m) => m.CartSheet))
+// Steps 2 and 3 are downloaded when first needed: the cart must open fast. Always with `loading`:
+// without it the whole form suspends, and its layout cleanup closes whatever was just opened.
 const loadStepInfo = () => import("@/components/order/step-info")
 const loadStepSummary = () => import("@/components/order/step-summary")
 const StepInfo = dynamic(() => loadStepInfo().then((m) => m.StepInfo), { loading: StepLoading })
@@ -86,15 +110,28 @@ const StepSummary = dynamic(() => loadStepSummary().then((m) => m.StepSummary), 
   loading: StepLoading,
 })
 
-const TITLES = ["ماذا تودّين أن تطلبي؟", "معلوماتكِ", "مراجعة الطلبية"] as const
+const TITLES = ["سلتكِ", "معلوماتكِ", "مراجعة الطلبية"] as const
 
-type Catalog = PublicCatalog & { settings: NonNullable<PublicCatalog["settings"]> }
+type Catalog = CachedCatalog & { settings: NonNullable<CachedCatalog["settings"]> }
 type Sending =
   | { phase: "order" }
   | { phase: "upload"; progress: number; files: number }
   | { phase: "done"; href: string }
   | null
-type Sheet = { productId: string; editKey: string | null; open: boolean; seq: number }
+type Sheet = { productId: string; editKey: string; open: boolean; seq: number }
+
+// True until /order is left, when it is also the address the page was loaded at. Only then does the
+// draft reopen on its step: coming from the store, "السلة" always means the cart.
+let landing = true
+function landedOnOrder(): boolean {
+  const [entry] = performance.getEntriesByType("navigation")
+  return landing && !!entry && new URL(entry.name).pathname === "/order"
+}
+
+function historyStep(): Step | null {
+  const saved = (window.history.state as { mlStep?: unknown } | null)?.mlStep
+  return saved === 2 || saved === 3 ? saved : null
+}
 
 // Summary values are watched here so that typing on step 2 does not re-render the whole form.
 function SummaryStep({
@@ -107,7 +144,10 @@ function SummaryStep({
   return <StepSummary values={values} {...props} />
 }
 
-export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
+export function OrderWizard({ catalog: cached }: { catalog: Catalog }) {
+  // Sent with a refused order. Followed until the page itself has a newer copy.
+  const [fresh, setFresh] = useState<Catalog | null>(null)
+  const served = fresh && fresh.read_at > cached.read_at ? fresh : cached
   const today = useShopToday(served.today)
   const catalog = useMemo(
     () => (today === served.today ? served : { ...served, today }),
@@ -122,25 +162,32 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
   })
   const { control } = form
   const items = useWatch({ control, name: "items" })
-  const eventDate = useWatch({ control, name: "wedding.event_date" })
+  const wedding = useWatch({ control, name: "wedding" })
+  const eventDate = wedding.event_date
   const wilayaCode = useWatch({ control, name: "delivery.wilaya_code" })
   const deliveryType = useWatch({ control, name: "delivery.type" })
   const photoRequest = useWatch({ control, name: "photo_request" })
   const photosOn = catalog.settings.photo_requests_enabled
   // No product to show (catalog hidden or empty): step 1 is the photo request itself.
   const photoOnly = photosOn && catalog.products.length === 0
+  const now = useNow()
+  // Set when the database refused the total: the catalog is then read again, and followed as it is.
+  // Otherwise a phone with a wrong clock would end a promotion early and never agree on a total.
+  const [pricesTrusted, setPricesTrusted] = useState(false)
   const cart = withPhotoRequest(
-    buildCart(items, catalog.products),
+    buildCart(items, catalog.products, pricesTrusted ? 0 : now),
     photoRequest !== null,
     catalog.settings
   )
+
+  const couponCode = useWatch({ control, name: "coupon_code" })
+  const phone = useWatch({ control, name: "customer.phone" })
+  const coupon = useCoupon({ code: couponCode, items, phone, subtotal: cart.subtotal })
 
   const [step, setStep] = useState<Step>(1)
   const [ready, setReady] = useState(false) // the saved draft has been restored
   const [restored, setRestored] = useState(false)
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const [cartOpen, setCartOpen] = useState(false)
-  const [cartUsed, setCartUsed] = useState(false) // the cart sheet exists once asked for
   const [reference, setReference] = useState<File | null>(null)
   const [photos, setPhotos] = useState<File[]>([])
   const [photoErrors, setPhotoErrors] = useState<PhotoRequestErrors>({})
@@ -149,16 +196,22 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
   const [attempt, setAttempt] = useState(0)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [sending, setSending] = useState<Sending>(null)
+  const [refreshing, startRefresh] = useTransition()
+  // Raised to ask for the delivery fee again; `requoted` follows once it is answered.
+  const [requote, setRequote] = useState(0)
+  const [requoted, setRequoted] = useState(0)
   const [quoted, setQuoted] = useState<{ key: string; quote: DeliveryQuote } | null>(null)
 
   const stepRef = useRef<Step>(1)
   const finished = useRef(false) // order sent: stop saving the draft
   const busy = useRef(false)
+  // The catalog that did not know some lines, while a newer one is on its way.
+  const outdated = useRef<Catalog["products"] | null>(null)
   const honeypot = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const alert = useRef<HTMLDivElement>(null)
 
-  // An empty cart always shows the products, whatever the history or the draft says.
+  // An empty cart always shows step 1, whatever the history or the draft says.
   const shown: Step = cart.count === 0 ? 1 : step
   const previousStep = useRef<Step>(shown)
 
@@ -172,7 +225,8 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     finished.current = false
     const draft = loadDraft(catalog)
     const values = draft?.values ?? freshOrder()
-    let target = draft?.step ?? 1
+    const landed = landedOnOrder()
+    let target = values.photo_request ? 1 : (historyStep() ?? (landed ? (draft?.step ?? 1) : 1))
     const detailsValid =
       customerSchema.safeParse(values.customer).success &&
       deliverySchema.safeParse(values.delivery).success
@@ -180,7 +234,7 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     if (photoOnly && values.photo_request === null) values.photo_request = { description: "" }
     form.reset(values)
     showStep(target)
-    setRestored(draft !== null && (values.items.length > 0 || !!values.photo_request?.description))
+    setRestored(landed && draft !== null && (values.items.length > 0 || !!values.photo_request?.description))
     setReady(true)
   })
 
@@ -189,21 +243,81 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     // localStorage is unknown to the server render, so it can only be applied after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     restore()
-    return form.subscribe({
+    const unsubscribe = form.subscribe({
       formState: { values: true },
       callback: ({ values }) => {
         if (!finished.current) saveDraft(values as OrderValues, stepRef.current)
       },
     })
+    return () => {
+      unsubscribe()
+      if (window.location.pathname !== "/order") landing = false
+    }
   }, [form])
 
-  // A refreshed catalog may no longer offer something already in the cart.
+  const refresh = useCallback(() => startRefresh(() => router.refresh()), [router])
+
+  // Another tab changed the cart, or sent it.
+  const followOtherTab = useEffectEvent(() => {
+    if (!ready || finished.current || sending !== null) return
+    const saved = readDraft()?.values
+    const mine = form.getValues()
+    if (saved?.idempotency_key !== mine.idempotency_key) {
+      if (saved || mine.items.length > 0) restore()
+      return
+    }
+    if (JSON.stringify(saved.items) !== JSON.stringify(mine.items)) {
+      form.setValue("items", saved.items)
+    }
+    if (saved.coupon_code !== mine.coupon_code) form.setValue("coupon_code", saved.coupon_code)
+  })
+  const idle = sending === null
+  useEffect(() => {
+    // Catches up with what another tab did while an order was being sent.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (idle) followOtherTab()
+    return onOtherTab(() => followOtherTab())
+  }, [idle])
+
+  // Lines the catalog on screen does not offer. It may only be older than the store page that
+  // added them, so a newer one is asked for first; what is still unknown then leaves the cart.
+  const settleLines = useEffectEvent(() => {
+    const known = pruneLines(items, catalog.products)
+    if (known.length === items.length) {
+      outdated.current = null
+      return
+    }
+    if (outdated.current === null && served !== fresh) {
+      outdated.current = catalog.products
+      refresh()
+      return
+    }
+    if (outdated.current === catalog.products) return
+    outdated.current = null
+    setItems((lines) => pruneLines(lines, catalog.products))
+    toast("بعض منتجات سلتكِ لم تعد متاحة، فحذفناها منها.")
+  })
+  useEffect(() => {
+    if (ready) settleLines()
+  }, [catalog.products, items, ready])
+
+  // /order?photo=1 (store pages, announcements) opens the photo request, once: the parameter then
+  // leaves the address. Read here and not on the server, so the page stays prerendered.
+  const followPhotoLink = useEffectEvent(() => {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has("photo")) return
+    url.searchParams.delete("photo")
+    // No state of ours or Next's: Next then takes the new address into its router.
+    window.history.replaceState(null, "", url)
+    showStep(1)
+    if (photosOn && !photoOnly) openPhotoSheet()
+  })
   useEffect(() => {
     if (!ready) return
-    const current = form.getValues("items")
-    const kept = pruneLines(current, catalog.products)
-    if (kept.length !== current.length) form.setValue("items", kept)
-  }, [catalog.products, ready, form])
+    // After the effects of this mount, which close any sheet left open.
+    const timer = setTimeout(() => followPhotoLink())
+    return () => clearTimeout(timer)
+  }, [ready])
 
   // A refreshed catalog may also switch photo requests on or off, or hide the products.
   useEffect(() => {
@@ -223,7 +337,6 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     () => () => {
       setSheet(null)
       setPhotoSheet(null)
-      setCartOpen(false)
       if (!finished.current) return
       setSending(null)
       setReceipt(null)
@@ -243,7 +356,6 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
       showStep(saved === 2 || saved === 3 ? saved : 1)
       setSheet(null)
       setPhotoSheet(null)
-      setCartOpen(false)
     }
     window.addEventListener("popstate", onPopState)
     return () => window.removeEventListener("popstate", onPopState)
@@ -263,26 +375,6 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     alert.current?.focus({ preventScroll: true })
   }, [problem])
 
-  // Fetch the sheets once the page is quiet, or at the first touch, whichever comes first.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const warm = () => {
-      // A failure here is retried when the sheet opens.
-      void Promise.all([loadProductSheet(), loadCartSheet()]).catch(() => {})
-    }
-    const later = () => {
-      timer = setTimeout(warm, 2000)
-    }
-    window.addEventListener("pointerdown", warm, { once: true, passive: true })
-    if (document.readyState === "complete") later()
-    else window.addEventListener("load", later, { once: true })
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener("pointerdown", warm)
-      window.removeEventListener("load", later)
-    }
-  }, [])
-
   const hasItems = cart.count > 0
   useEffect(() => {
     if (!hasItems) return
@@ -297,19 +389,21 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     fetchDeliveryQuote(wilayaCode, deliveryType)
       .catch(() => null)
       .then((quote) => {
-        if (!cancelled && quote) {
-          setQuoted({ key: `${wilayaCode}:${deliveryType}`, quote })
-        }
+        if (cancelled) return
+        if (quote) setQuoted({ key: `${wilayaCode}:${deliveryType}`, quote })
+        setRequoted(requote)
       })
     return () => {
       cancelled = true
     }
-  }, [shown, wilayaCode, deliveryType])
+  }, [shown, wilayaCode, deliveryType, requote])
 
   const wilaya = catalog.wilayas.find((w) => w.code === wilayaCode)
   const catalogFee = deliveryType ? (wilaya?.[`${deliveryType}_fee`] ?? null) : null
   const fee = quoted?.key === quoteKey ? quoted.quote.fee : catalogFee
-  const deposit = estimateDeposit(catalog.settings, cart)
+  const { discount } = coupon
+  const deposit = estimateDeposit(catalog.settings, cart, discount)
+  const total = cart.subtotal - discount + (fee ?? 0)
   // The running total includes delivery as soon as the fee is known, and says so.
   const barFee = shown > 1 ? (fee ?? null) : null
 
@@ -326,35 +420,39 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     else showStep((shown - 1) as Step)
   }
 
-  const setItems = (next: OrderLineValues[]) =>
+  // Every change of the lines goes through the saved draft, which another tab may have changed.
+  function setItems(update: (lines: OrderLineValues[]) => OrderLineValues[]) {
+    const next = updateDraftLines(form.getValues(), stepRef.current, update)
     form.setValue("items", next, { shouldDirty: true })
+  }
 
   function changeQty(key: string, qty: number) {
-    setItems(
-      form.getValues("items").map((line) => (lineKey(line) === key ? { ...line, qty } : line))
-    )
+    setProblem(null)
+    setItems((lines) => lines.map((line) => (lineKey(line) === key ? { ...line, qty } : line)))
   }
 
   function removeLine(key: string) {
     const before = form.getValues("items")
     const index = before.findIndex((line) => lineKey(line) === key)
     if (index < 0) return
+    setProblem(null)
     const removed = before[index]
-    setItems(before.filter((_, i) => i !== index))
-    toast("حُذف المنتج من طلبيتكِ.", {
+    setItems((lines) => lines.filter((line) => lineKey(line) !== key))
+    toast("حُذف المنتج من سلتكِ.", {
       action: {
         label: "تراجع",
         onClick: () => {
-          const now = form.getValues("items")
-          if (now.some((line) => lineKey(line) === key)) return
-          setItems([...now.slice(0, index), removed, ...now.slice(index)])
+          setItems((now) =>
+            now.some((line) => lineKey(line) === key)
+              ? now
+              : [...now.slice(0, index), removed, ...now.slice(index)]
+          )
         },
       },
     })
   }
 
   function openPhotoSheet() {
-    setCartOpen(false)
     setPhotoSheet((previous) => ({ open: true, seq: (previous?.seq ?? 0) + 1 }))
   }
 
@@ -373,45 +471,25 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     })
   }
 
-  // Adds a line, or replaces the one being edited; identical choices share one line.
-  function placeLine(line: OrderLineValues, replacing: string | null) {
-    const current = form.getValues("items")
-    const replaced = current.findIndex((l) => lineKey(l) === replacing)
-    const rest = current.filter((_, i) => i !== replaced)
-    const twin = rest.findIndex((l) => lineKey(l) === lineKey(line))
-    if (twin >= 0) {
-      setItems(
-        rest.map((l, i) =>
-          i === twin ? { ...l, qty: Math.min(MAX_QTY, l.qty + line.qty) } : l
-        )
-      )
-    } else if (rest.length >= MAX_LINES - (form.getValues("photo_request") ? 1 : 0)) {
-      toast.error("بلغتِ الحد الأقصى من المنتجات في طلبية واحدة.")
-    } else {
-      const at = replaced >= 0 ? replaced : rest.length
-      setItems([...rest.slice(0, at), line, ...rest.slice(at)])
-    }
+  // Replaces the line being edited; identical choices share one line.
+  function replaceLine(key: string, line: OrderLineValues) {
+    setItems((lines) => {
+      const at = lines.findIndex((l) => lineKey(l) === key)
+      const rest = lines.filter((_, i) => i !== at)
+      if (rest.some((l) => lineKey(l) === lineKey(line))) return mergeLine(rest, line) ?? rest
+      if (at < 0) return mergeLine(lines, line) ?? lines
+      return [...rest.slice(0, at), line, ...rest.slice(at)]
+    })
   }
 
-  function openSheet(productId: string, editKey: string | null = null) {
-    const product = catalog.products.find((p) => p.id === productId)
-    // There is one event per order, so a wedding product is edited rather than added twice.
-    const existing = product?.is_wedding
-      ? cart.lines.find((line) => line.product.id === productId)?.key
-      : undefined
-    setCartOpen(false)
-    setSheet((previous) => ({
-      productId,
-      editKey: editKey ?? existing ?? null,
-      open: true,
-      seq: (previous?.seq ?? 0) + 1,
-    }))
+  function openSheet(productId: string, editKey: string) {
+    setSheet((previous) => ({ productId, editKey, open: true, seq: (previous?.seq ?? 0) + 1 }))
   }
 
   const closeSheet = () => setSheet((current) => current && { ...current, open: false })
 
   function saveSelection({ line, wedding, reference: photo }: ProductSelection) {
-    placeLine(line, sheet?.editKey ?? null)
+    if (sheet) replaceLine(sheet.editKey, line)
     if (wedding) {
       form.setValue("wedding", wedding, { shouldDirty: true })
       setReference(photo)
@@ -423,8 +501,8 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     const previous = form.getValues()
     const fresh = freshOrder()
     if (photoOnly) fresh.photo_request = { description: "" }
-    form.reset(fresh)
     clearDraft()
+    form.reset(fresh)
     setReference(null)
     setReceipt(null)
     setPhotos([])
@@ -434,18 +512,39 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
       action: {
         label: "تراجع",
         onClick: () => {
+          const since = readDraft()?.values.items ?? []
+          clearDraft()
           form.reset(previous)
           saveDraft(previous, 1)
+          setItems((lines) => since.reduce((all, line) => mergeLine(all, line) ?? all, lines))
         },
       },
     })
   }
 
-  function fail(reason: ProblemReason) {
-    const next = problemFor(reason, contact !== null)
+  function fail(reason: ProblemReason, line?: number, current?: CachedCatalog) {
+    if (current?.settings) {
+      setFresh({ ...current, settings: current.settings })
+      setPricesTrusted(true)
+    }
+    let next = problemFor(reason, contact !== null)
+    if (reason === "ML_OUT_OF_STOCK") {
+      const item = line === undefined ? undefined : form.getValues("items")[line]
+      next = soldOutProblem(catalog.products.find((p) => p.id === item?.product_id)?.name)
+    }
+    if (reason === "ML_PRICE_CHANGED") {
+      next = { ...next, totals: total }
+      setPricesTrusted(true)
+      setRequote((n) => n + 1)
+      coupon.recheck()
+    }
+    if (isCouponRefusal(reason)) {
+      next = { ...next, totals: total }
+      coupon.refuse(reason)
+    }
     setSending(null)
     setProblem(next)
-    if (next.refresh) router.refresh()
+    if (next.refresh && !current) refresh()
     if (next.step) goTo(next.step)
   }
 
@@ -464,10 +563,17 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     }
 
     setSending({ phase: "order" })
+    const key = values.idempotency_key
+    // Written before sending: the page may be closed before the answer comes.
+    const earlier = readSent(key)
+    if (!earlier) writeSent(key, values.items)
     let result: SubmitResult
     try {
       result = await submitOrder({
         ...values,
+        // A code that takes nothing off is not sent: the total on screen is without it.
+        coupon_code: coupon.result?.ok ? values.coupon_code : "",
+        expected_total: fee === null ? null : total,
         honeypot: honeypot.current?.value ?? "",
         uploads: files.map(({ kind, file }) => ({
           kind,
@@ -478,7 +584,14 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     } catch {
       return fail("network")
     }
-    if (!result.ok) return fail(result.reason)
+    if (!result.ok) {
+      // The database refuses only when no order has this key. Any other refusal came before it, and
+      // says nothing of an earlier send. "unavailable" is no answer: the order may exist.
+      if (result.reason.startsWith("ML_") || (!earlier && result.reason !== "unavailable")) {
+        writeSent(key, null)
+      }
+      return fail(result.reason, result.line, result.catalog)
+    }
 
     // The order is saved. A file that fails now is asked for again on WhatsApp.
     const sent: { kind: UploadKind; path: string }[] = []
@@ -502,7 +615,15 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
       : []
 
     finished.current = true
-    clearDraft()
+    // A repeated send returns the first order: lines added since then stay in the cart.
+    const sentLines = (result.duplicate && earlier) || values.items
+    writeSent(key, null)
+    const left = finishDraft(key, sentLines)
+    if (result.duplicate && left) {
+      toast("وصلتنا طلبيتكِ السابقة من قبل، وهذه تفاصيلها. ما أضفتِه بعدها ما زال في سلتكِ ولم يُطلب بعد.", {
+        duration: 15000,
+      })
+    }
     const failed = confirmed.length < files.length ? "&upload=failed" : ""
     // Lets the success page tell when only some of the photos arrived.
     const sentPhotos = values.photo_request ? `&photos=${photos.length}` : ""
@@ -534,13 +655,20 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
     return false
   }
 
+  function refuseSoldOut(line: CartLine) {
+    setProblem(soldOutProblem(line.product.name))
+    refresh() // it may be available again
+  }
+
   async function next() {
     if (busy.current) return
     setProblem(null)
     // Wedding orders need the event date before anything else.
+    const soldOut = cart.lines.find((line) => line.stock === "sold_out")
     const undated = !eventDate && cart.lines.find((line) => line.product.is_wedding)
     if (shown === 1) {
       if (!checkPhotoRequest()) return
+      if (soldOut) return refuseSoldOut(soldOut)
       if (undated) openSheet(undated.product.id, undated.key)
       else goTo(2)
       return
@@ -568,12 +696,21 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
         openSheet(undated.product.id, undated.key)
         return
       }
+      if (soldOut) {
+        goTo(1)
+        return refuseSoldOut(soldOut)
+      }
+      // The check itself failed: she decides, rather than losing the discount without a word.
+      const { result } = coupon
+      if (result && !result.ok && (result.reason === "unavailable" || result.reason === "rate_limited")) {
+        setProblem({ message: "تعذّر التحقق من كود التخفيض. أعيدي المحاولة، أو احذفي الكود للمتابعة دونه." })
+        return
+      }
       await form.handleSubmit(send, (errors) => {
         if (errors.items || errors.photo_request) {
           goTo(1)
-          checkPhotoRequest()
-        }
-        else {
+          if (checkPhotoRequest() && errors.items?.message) setProblem({ message: errors.items.message })
+        } else {
           setAttempt((n) => n + 1)
           goTo(2)
         }
@@ -584,10 +721,27 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
   }
 
   const sheetProduct = catalog.products.find((p) => p.id === sheet?.productId)
-  const editing = sheet?.editKey
+  const editing = sheet
     ? (items.find((line) => lineKey(line) === sheet.editKey) ?? null)
     : null
   const contact = whatsappUrl(catalog.settings.whatsapp_number)
+  // Not restored yet, or waiting for a catalog that knows the lines.
+  const cartLoading = !ready || (refreshing && items.length > 0 && cart.lines.length === 0)
+  // The total on screen may still change: sending waits.
+  const updating = refreshing || coupon.checking || requote !== requoted
+
+  const couponField = (
+    <CouponField
+      code={couponCode}
+      result={coupon.result}
+      checking={coupon.checking}
+      discount={discount}
+      onCheck={coupon.check}
+      onKeep={(code) => form.setValue("coupon_code", code, { shouldDirty: true })}
+      onRemove={() => form.setValue("coupon_code", "", { shouldDirty: true })}
+      onRetry={coupon.recheck}
+    />
+  )
 
   return (
     <>
@@ -600,24 +754,35 @@ export function OrderWizard({ catalog: served }: { catalog: Catalog }) {
         <style>{`html:has([data-order-form]){scroll-padding-block:1rem 7rem}
 html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
 
-        {shown === 1 ? (
+        {photoOnly && shown === 1 ? (
           <BrandHeader shopName={catalog.settings.shop_name} />
         ) : (
           <div className="flex items-center justify-between gap-3">
-            <button type="button" className={`${textButton} -ms-2 text-base`} onClick={goBack}>
-              <ArrowLeft aria-hidden className="size-5 rtl:-scale-x-100" />
-              رجوع
-            </button>
-            <p className="font-semibold">
+            {shown === 1 ? (
+              <Link href="/shop" className={`${textButton} -ms-2 text-base`}>
+                <ArrowLeft aria-hidden className="size-5 rtl:-scale-x-100" />
+                متابعة التسوق
+              </Link>
+            ) : (
+              <button type="button" className={`${textButton} -ms-2 text-base`} onClick={goBack}>
+                <ArrowLeft aria-hidden className="size-5 rtl:-scale-x-100" />
+                رجوع
+              </button>
+            )}
+            <Link
+              href="/"
+              className={`flex min-h-11 items-center gap-2 rounded-lg px-1 font-semibold ${focusRing}`}
+            >
+              <LotusMark className="size-9" />
               <bdi>{catalog.settings.shop_name}</bdi>
-            </p>
+            </Link>
           </div>
         )}
 
         <StepProgress step={shown} first={photoOnly ? "الصورة" : undefined} />
 
         <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">
-          {TITLES[shown - 1]}
+          {photoOnly && shown === 1 ? "ماذا تودّين أن تطلبي؟" : TITLES[shown - 1]}
         </h1>
 
         {restored && (
@@ -640,6 +805,20 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
               <CircleAlert aria-hidden className="mt-1 size-5 shrink-0" />
               {problem.message}
             </p>
+            {problem.totals !== undefined && (
+              <dl className="flex flex-col gap-1 border-t border-destructive/20 pt-2">
+                <div className="flex justify-between gap-3">
+                  <dt>المجموع السابق</dt>
+                  <dd>
+                    <Money amount={problem.totals} />
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3 font-semibold" aria-live="polite">
+                  <dt>المجموع الجديد</dt>
+                  <dd>{updating ? "جارٍ التحديث…" : <Money amount={total} />}</dd>
+                </div>
+              </dl>
+            )}
             {problem.contact && contact && (
               <a href={contact} target="_blank" rel="noopener noreferrer" className={textButton}>
                 <MessageCircle aria-hidden className="size-4" />
@@ -670,32 +849,47 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
             />
           </section>
         )}
-        {shown === 1 && !photoOnly && photosOn && (
-          <PhotoRequestCard
-            request={photoRequest}
-            photos={photos}
-            onOpen={openPhotoSheet}
-            onRemove={removePhotoRequest}
-          />
-        )}
-        {shown === 1 && !photoOnly && (
-          <ProductGrid
-            catalog={catalog}
-            cart={cart}
-            onOpen={openSheet}
-            onQuickAdd={(productId) =>
-              placeLine({ product_id: productId, qty: 1, option_ids: [] }, null)
-            }
-            onQty={changeQty}
-            onRemove={removeLine}
-          />
-        )}
+        {shown === 1 &&
+          !photoOnly &&
+          (cartLoading ? (
+            <CartSkeleton />
+          ) : (
+            <>
+              {cart.count === 0 && <EmptyCart />}
+              {cart.lines.length > 0 && (
+                <CartLines
+                  cart={cart}
+                  wedding={wedding}
+                  onQty={changeQty}
+                  onRemove={removeLine}
+                  onEdit={openSheet}
+                />
+              )}
+              {photosOn && (
+                <PhotoRequestCard
+                  request={photoRequest}
+                  photos={photos}
+                  onOpen={openPhotoSheet}
+                  onRemove={removePhotoRequest}
+                />
+              )}
+              {cart.lines.length > 0 && (
+                <CartTotals cart={cart} code={couponCode} discount={discount}>
+                  {couponField}
+                </CartTotals>
+              )}
+            </>
+          ))}
+        {shown === 1 && <PondStrip />}
         {shown === 2 && <StepInfo form={form} wilayas={catalog.wilayas} attempt={attempt} />}
         {shown === 3 && (
           <>
+            {/* Sending can rule a code out (used before with this phone): say why the discount went away. */}
+            {couponCode && coupon.result && !coupon.result.ok && couponField}
             <SummaryStep
               control={control}
               cart={cart}
+              discount={discount}
               settings={catalog.settings}
               wilayaName={wilaya?.name ?? ""}
               fee={fee}
@@ -715,7 +909,10 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
         </div>
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 bg-card pb-[env(safe-area-inset-bottom)] shadow-bar">
+      <div
+        hidden={ready && !photoOnly && cart.count === 0}
+        className="fixed inset-x-0 bottom-0 z-30 bg-card pb-[env(safe-area-inset-bottom)] shadow-bar"
+      >
         <div className="mx-auto flex max-w-lg items-center gap-3 px-4 py-3">
           {sending ? (
             <p role="status" className="min-w-0 flex-1 text-sm">
@@ -746,7 +943,7 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
             </p>
           ) : cart.count === 0 ? (
             <p className="flex-1 text-sm text-muted-foreground">
-              {photosOn ? "اختاري منتجاً أو أرسلي صورة." : "لم تختاري منتجاً بعد."}
+              {ready && "اختاري منتجاً أو أرسلي صورة."}
             </p>
           ) : photoOnly ? (
             // The request is the whole order and is on the page: no cart to open.
@@ -755,34 +952,24 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
               <span className="font-semibold">حسب الطلب</span>
             </p>
           ) : (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setCartUsed(true)
-                setCartOpen(true)
-              }}
-              className="flex min-h-12 min-w-24 flex-col items-start justify-center rounded-lg px-2 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <p className="flex min-h-12 min-w-24 flex-col justify-center px-2">
+              <span className="text-xs text-muted-foreground">
                 {countPieces(cart.count)}
                 {cart.hasPriced && barFee !== null && "، مع التوصيل"}
-                <ChevronUp aria-hidden className="size-3.5" />
               </span>
               <span className="font-semibold">
                 {cart.hasPriced ? (
-                  <Money amount={cart.subtotal + (barFee ?? 0)} />
+                  <Money amount={cart.subtotal - discount + (barFee ?? 0)} />
                 ) : (
                   "حسب الطلب"
                 )}
               </span>
-              <span className="sr-only">، عرض طلبيتكِ</span>
-            </button>
+            </p>
           )}
           <Button
             type="button"
             className={`${primaryButton} ${cart.count === 0 || sending ? "" : "flex-1"} min-w-36`}
-            disabled={!ready || cart.count === 0 || sending !== null}
+            disabled={!ready || cart.count === 0 || sending !== null || (shown === 3 && updating)}
             onClick={() => void next()}
           >
             {sending ? (
@@ -799,20 +986,6 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
         </div>
       </div>
 
-      {cartUsed && (
-        <CartSheet
-          open={cartOpen}
-          cart={cart}
-          photoRequest={photoOnly ? null : photoRequest}
-          photos={photos}
-          onClose={() => setCartOpen(false)}
-          onQty={changeQty}
-          onRemove={removeLine}
-          onEdit={openSheet}
-          onEditPhotoRequest={openPhotoSheet}
-          onRemovePhotoRequest={removePhotoRequest}
-        />
-      )}
       {photoSheet && (
         <PhotoRequestSheet
           key={photoSheet.seq}
@@ -835,7 +1008,7 @@ html:has([data-order-form]) .lucide{stroke-width:1.75}`}</style>
           product={sheetProduct}
           editing={editing}
           today={catalog.today}
-          wedding={form.getValues("wedding")}
+          wedding={wedding}
           reference={reference}
           onClose={closeSheet}
           onSave={saveSelection}

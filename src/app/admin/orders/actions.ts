@@ -3,10 +3,11 @@
 // Every admin order mutation. Each one re-checks the admin, validates its input, and refreshes
 // the order screens. Totals, option snapshots and the audit log are the database's job.
 import { randomUUID } from "node:crypto"
-import { revalidatePath } from "next/cache"
+import { revalidatePath, updateTag } from "next/cache"
 import type * as z from "zod"
 
 import { requireAdmin } from "@/lib/auth/admin"
+import { CATALOG_TAG } from "@/lib/catalog"
 import type { Json, TablesUpdate } from "@/lib/database.types"
 import { normalizePhoneDZ } from "@/lib/format"
 import { paymentInstant, shopToday } from "@/lib/format-date"
@@ -52,7 +53,9 @@ function refresh(orderId?: string) {
 async function orderAction<Input, Output extends { orderId: string }, Data>(
   schema: z.ZodType<Output, Input>,
   input: Input,
-  work: (supabase: Client, data: Output) => Promise<ActionResult<Data>>
+  work: (supabase: Client, data: Output) => Promise<ActionResult<Data>>,
+  // Lines, cancelling and reopening move the ready pieces the store shows.
+  { movesStock = false } = {}
 ): Promise<ActionResult<Data>> {
   // Outside the try: a redirect to sign-in must not be swallowed.
   const { supabase } = await requireAdmin()
@@ -63,6 +66,7 @@ async function orderAction<Input, Output extends { orderId: string }, Data>(
     const result = await work(supabase, parsed.data)
     // A stale screen is refreshed too, so the owner sees what is really there.
     if (result.ok || isStale(result.error)) refresh(parsed.data.orderId)
+    if (result.ok && movesStock) updateTag(CATALOG_TAG)
     return result
   } catch (error) {
     console.error("order action failed", error)
@@ -113,7 +117,7 @@ export async function changeStatus(input: z.input<typeof statusActionSchema>) {
       .select("id")
     if (updated.error) return databaseFailure(updated.error, "status update")
     return updated.data.length ? done : fail("ML_STATUS_CONFLICT")
-  })
+  }, { movesStock: true })
 }
 
 export async function closeOrder(input: z.input<typeof closeActionSchema>) {
@@ -138,7 +142,7 @@ export async function closeOrder(input: z.input<typeof closeActionSchema>) {
       p_confirm_delivered: data.confirmDelivered,
     })
     return error ? databaseFailure(error, "admin_close_order") : done
-  })
+  }, { movesStock: true })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -260,7 +264,7 @@ export async function saveItem(input: z.input<typeof itemActionSchema>) {
       p_confirm_delivered: data.confirmDelivered,
     })
     return error ? databaseFailure(error, "admin_save_order_item") : done
-  })
+  }, { movesStock: true })
 }
 
 export async function removeItem(input: z.input<typeof removeItemActionSchema>) {
@@ -271,7 +275,7 @@ export async function removeItem(input: z.input<typeof removeItemActionSchema>) 
       p_confirm_delivered: data.confirmDelivered,
     })
     return error ? databaseFailure(error, "admin_delete_order_item") : done
-  })
+  }, { movesStock: true })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -413,6 +417,7 @@ export async function createOrder(
     if (error) return databaseFailure(error, "admin_create_order")
     const created = data as { order_id: string; ref: string }
     refresh(created.order_id)
+    updateTag(CATALOG_TAG) // it may have taken ready pieces
     return { ok: true, data: { id: created.order_id, ref: created.ref } }
   } catch (error) {
     console.error("createOrder failed", error)

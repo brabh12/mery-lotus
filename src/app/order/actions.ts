@@ -1,14 +1,17 @@
 "use server"
 
 import { randomUUID } from "node:crypto"
+import { revalidateTag } from "next/cache"
 import { cookies } from "next/headers"
 
 import { allowAll, clientIp, ipRateKey } from "@/lib/anti-abuse"
+import { CATALOG_TAG, getPublicCatalog, type CachedCatalog } from "@/lib/catalog"
 import { normalizePhoneDZ } from "@/lib/format"
 import { LAST_ORDER_COOKIE } from "@/lib/order/last-order-summary"
 import {
   dbErrorCode,
   type Commune,
+  type CouponCheck,
   type CreateOrderResult,
   type DbErrorCode,
   type DeliveryQuote,
@@ -16,9 +19,11 @@ import {
 } from "@/lib/rpc-types"
 import {
   confirmUploadsSchema,
+  couponCheckSchema,
   submitOrderSchema,
   toCreateOrderPayload,
   type ConfirmUploadsInput,
+  type CouponCheckInput,
   type SubmitOrderInput,
   type UploadRequest,
 } from "@/lib/schemas/order"
@@ -45,15 +50,34 @@ export type SubmitFailure =
 export type UploadTarget = { index: number; kind: UploadKind; path: string; url: string }
 
 export type SubmitResult =
-  | { ok: true; ref: string; uploads: UploadTarget[] }
-  | { ok: false; reason: SubmitFailure }
+  | { ok: true; ref: string; duplicate: boolean; uploads: UploadTarget[] }
+  // line: index in `items`, when known. catalog: the real prices and stock, when hers are old.
+  | { ok: false; reason: SubmitFailure; line?: number; catalog?: CachedCatalog }
+
+// The page she ordered from is out of date: renew the cached catalog, and send the current one with
+// the refusal. A promotion starts and ends by the clock, which no tag announces.
+const STALE_PAGE = new Set<DbErrorCode>([
+  "ML_PRICE_CHANGED",
+  "ML_OUT_OF_STOCK",
+  "ML_PRODUCT_UNAVAILABLE",
+  "ML_INVALID_OPTIONS",
+  "ML_CATALOG_HIDDEN",
+  "ML_PHOTO_REQUESTS_OFF",
+  "ML_DELIVERY_UNAVAILABLE",
+  "ML_SHOP_CLOSED",
+])
 
 // Mobile carriers share one address between many phones (carrier-grade NAT), so the per-IP
 // limits are loose; the per-phone limit, the honeypot and the database checks do the rest.
 const ORDERS_PER_IP_HOUR = 10
 const ORDERS_PER_IP_DAY = 30
-// A refused attempt counts too, so leave room for a customer who fixes her form and resends.
-const ORDERS_PER_PHONE_HOUR = 5
+// A refused attempt counts too, so leave room for a customer who fixes her form, or reads
+// a new price, and resends.
+const ORDERS_PER_PHONE_HOUR = 8
+// Against guessing codes. Loose: every cart change checks the code again, and a refusal here would
+// stop real customers behind a shared address.
+const COUPONS_PER_IP_HOUR = 200
+const COUPONS_PER_IP_DAY = 1000
 
 export async function submitOrder(input: SubmitOrderInput): Promise<SubmitResult> {
   const parsed = submitOrderSchema.safeParse(input)
@@ -79,8 +103,20 @@ export async function submitOrder(input: SubmitOrderInput): Promise<SubmitResult
     })
     if (error) {
       const code = dbErrorCode(error)
-      if (code) return { ok: false, reason: code === "ML_BLACKLISTED" ? "rejected" : code }
-      throw error
+      if (!code) throw error
+      // A coupon is also refused when a discount she has not seen started on her products.
+      const stale = STALE_PAGE.has(code) || code.startsWith("ML_COUPON_")
+      // Not updateTag: it sends the whole page back with the answer, and the form can then restart
+      // from its draft, losing the message that explains the refusal.
+      if (stale) revalidateTag(CATALOG_TAG, "max")
+      const catalog = stale ? await getPublicCatalog() : null
+      const item = /^item (\d+)/.exec(error.details ?? "")
+      return {
+        ok: false,
+        reason: code === "ML_BLACKLISTED" ? "rejected" : code,
+        ...(item ? { line: Number(item[1]) - 1 } : {}),
+        ...(catalog ? { catalog } : {}),
+      }
     }
     const result = data as unknown as CreateOrderResult
 
@@ -94,10 +130,50 @@ export async function submitOrder(input: SubmitOrderInput): Promise<SubmitResult
       maxAge: 60 * 60 * 24 * 7,
     })
 
-    return { ok: true, ref: result.ref, uploads: await signUploads(result, order.uploads) }
+    // The order may have taken ready pieces. "max" refreshes the store in the background and
+    // leaves this page alone while it uploads the files.
+    if (!result.duplicate) revalidateTag(CATALOG_TAG, "max")
+
+    return {
+      ok: true,
+      ref: result.ref,
+      duplicate: result.duplicate,
+      uploads: await signUploads(result, order.uploads),
+    }
   } catch (error) {
     console.error("submitOrder failed", error)
     return { ok: false, reason: "unavailable" }
+  }
+}
+
+export type CouponResult =
+  | CouponCheck
+  | { ok: false; reason: "rate_limited" | "unavailable"; min_subtotal: null }
+
+// What a code takes off this cart. A preview: create_order checks the code again, and it alone
+// applies the once-per-phone rule, so this cannot tell whether someone else's phone used a code.
+export async function checkCoupon(input: CouponCheckInput): Promise<CouponResult> {
+  const parsed = couponCheckSchema.safeParse(input)
+  if (!parsed.success) return { ok: false, reason: "unavailable", min_subtotal: null }
+  const { code, items } = parsed.data
+
+  try {
+    const ip = await clientIp()
+    const allowed = await allowAll([
+      { key: ipRateKey("coupon", ip), max: COUPONS_PER_IP_HOUR, window: "1 hour" },
+      { key: ipRateKey("coupon:day", ip), max: COUPONS_PER_IP_DAY, window: "24 hours" },
+    ])
+    if (!allowed) return { ok: false, reason: "rate_limited", min_subtotal: null }
+
+    const { data, error } = await createAdminClient().rpc("check_coupon", {
+      p_code: code,
+      p_items: items,
+    })
+    if (error) throw error
+    return data as unknown as CouponCheck
+  } catch (error) {
+    console.error("check_coupon failed", error)
+    return { ok: false, reason: "unavailable", min_subtotal: null }
   }
 }
 

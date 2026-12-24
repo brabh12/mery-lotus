@@ -25,7 +25,7 @@ export function useSchemaForm<TInput extends FieldValues, TOutput, TData>(
   }: {
     defaults: TInput
     action: (values: TInput) => Promise<ActionResult<TData>>
-    success: string | ((data: TData) => string)
+    success?: string | ((data: TData) => string) // left out when onSuccess shows its own toast
     onSuccess?: (data: TData) => void
   }
 ) {
@@ -48,6 +48,10 @@ export function useSchemaForm<TInput extends FieldValues, TOutput, TData>(
       },
       onFailure: (result) => applyFieldErrors(form, result.fieldErrors),
     })
+  }, (_errors, event) => {
+    // The first message on screen, also for choices that hold no focusable field.
+    const element = event?.target as HTMLElement | undefined
+    setTimeout(() => element?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center" }))
   })
 
   return { form, onSubmit, pending }

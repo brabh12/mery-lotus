@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils"
 
-export const STEP_NAMES = ["المنتجات", "معلوماتكِ", "الملخّص"] as const
+export const STEP_NAMES = ["السلة", "معلوماتكِ", "الملخّص"] as const
 export type Step = 1 | 2 | 3
 
 // `first` renames step 1 (the photo step when the form offers photos only).

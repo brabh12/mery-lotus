@@ -19,7 +19,7 @@ export default async function ProductsPage() {
     supabase
       .from("products")
       .select(
-        "id, name, category_id, base_price, prep_days, is_active, is_custom_quote, is_wedding, product_images(storage_path, sort_order, created_at)"
+        "id, name, category_id, base_price, prep_days, is_active, is_custom_quote, is_wedding, stock_qty, is_bundle, product_images(storage_path, sort_order, created_at)"
       )
       .order("sort_order")
       .order("name")
@@ -40,6 +40,8 @@ export default async function ProductsPage() {
           prepDays: product.prep_days,
           active: product.is_active,
           wedding: product.is_wedding,
+          bundle: product.is_bundle,
+          stock: product.stock_qty,
           cover:
             product.product_images.toSorted(
               (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)
@@ -66,7 +68,7 @@ export default async function ProductsPage() {
       {groups.length === 0 ? (
         <EmptyState
           title="لا توجد منتجات بعد"
-          description={hasCategories ? "أضيفي أول منتج ليظهر في نموذج الطلب." : "تحتاج المنتجات إلى فئة واحدة على الأقل."}
+          description={hasCategories ? "أضيفي أول منتج ليظهر في المتجر." : "تحتاج المنتجات إلى فئة واحدة على الأقل."}
           action={add}
         />
       ) : null}

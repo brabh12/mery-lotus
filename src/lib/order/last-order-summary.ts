@@ -20,7 +20,7 @@ export async function getLastOrderSummary(ref: string) {
     const order = await admin
       .from("orders")
       .select(
-        "is_quote, is_wedding, photo_request, subtotal, delivery_fee, total, deposit_required, due_date"
+        "is_quote, is_wedding, photo_request, subtotal, delivery_fee, discount, coupon_code, total, deposit_required, due_date"
       )
       .eq("id", id)
       .eq("ref", ref)
@@ -31,7 +31,7 @@ export async function getLastOrderSummary(ref: string) {
     const [items, attachments] = await Promise.all([
       admin
         .from("order_items")
-        .select("id, name_snapshot, qty, line_total, is_custom_quote")
+        .select("id, name_snapshot, qty, line_total, is_custom_quote, stock_taken")
         .eq("order_id", id)
         .order("sort_order"),
       admin.from("order_attachments").select("kind").eq("order_id", id),

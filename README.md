@@ -3,7 +3,8 @@
 Order form, admin app and bookkeeping for Mery's LotuS (متجر مريم), a handmade candle and decor
 shop in Algeria. Built by CodeIt Agency.
 
-- `/order` — public order form (link in the Instagram bio), Arabic, RTL, phone first.
+- `/` — public store: home, `/shop`, `/category/[code]`, `/product/[code]`. Arabic, RTL, phone first.
+- `/order` — cart and checkout. `/review/[token]` — review of a delivered order.
 - `/atelier/<id>` — public booking page for a workshop.
 - `/admin` — the owner's app (installable PWA): orders, payments, products, expenses, finance,
   workshops, customers, settings.
@@ -27,7 +28,7 @@ Checks (run all three before every deploy):
 ```sh
 npm run lint
 npm run build                  # also bundles the admin service worker (prebuild)
-npm run db:test                # migrations + seed + 325 pgTAP assertions in PGlite, no Docker needed
+npm run db:test                # migrations + seed + 639 pgTAP assertions in PGlite, no Docker needed
 ```
 
 `npm run db:test` also runs the concurrency checks when `DATABASE_URL` points to a local database

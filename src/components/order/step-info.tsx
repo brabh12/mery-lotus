@@ -17,6 +17,7 @@ import { control, textArea, textButton } from "@/components/order/ui"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { afterTap } from "@/lib/after-tap"
 import { normalizePhoneDZ } from "@/lib/format"
 import type { Commune, DeliveryType, PublicCatalog } from "@/lib/rpc-types"
 import { type OrderValues, type ValidOrder } from "@/lib/schemas/order"
@@ -181,6 +182,7 @@ export function StepInfo({
               <FieldLabel htmlFor={fieldId(field.name)}>الاسم الكامل</FieldLabel>
               <Input
                 {...field}
+                onBlur={() => afterTap(field.onBlur)}
                 id={fieldId(field.name)}
                 autoComplete="name"
                 maxLength={100}
@@ -210,12 +212,15 @@ export function StepInfo({
                 className={`${control} text-end tabular-nums`}
                 aria-invalid={fieldState.invalid}
                 aria-describedby={`${fieldId(field.name)}-help ${fieldId(field.name)}-error`}
-                onBlur={() => {
-                  // Show the number the way it will be saved (+213… becomes 0…).
-                  const value = normalizePhoneDZ(field.value)
-                  if (value !== field.value) field.onChange(value)
-                  field.onBlur()
-                }}
+                onBlur={() =>
+                  afterTap(() => {
+                    // Show the number the way it will be saved (+213… becomes 0…).
+                    const typed = getValues(field.name)
+                    const value = normalizePhoneDZ(typed)
+                    if (value !== typed) field.onChange(value)
+                    field.onBlur()
+                  })
+                }
               />
               <FieldDescription id={`${fieldId(field.name)}-help`}>
                 رقم محمول نتواصل معكِ عليه لتأكيد الطلبية.
@@ -235,6 +240,7 @@ export function StepInfo({
               </FieldLabel>
               <Input
                 {...field}
+                onBlur={() => afterTap(field.onBlur)}
                 id={fieldId(field.name)}
                 dir="ltr"
                 autoCapitalize="none"
@@ -391,6 +397,7 @@ export function StepInfo({
                 <FieldLabel htmlFor={fieldId(field.name)}>عنوان المنزل</FieldLabel>
                 <Textarea
                   {...field}
+                  onBlur={() => afterTap(field.onBlur)}
                   id={fieldId(field.name)}
                   autoComplete="street-address"
                   maxLength={300}
@@ -415,6 +422,7 @@ export function StepInfo({
               </FieldLabel>
               <Textarea
                 {...field}
+                onBlur={() => afterTap(field.onBlur)}
                 id={fieldId(field.name)}
                 maxLength={1000}
                 className={textArea}

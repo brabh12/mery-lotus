@@ -6,6 +6,8 @@ import { amount, optionalText, requiredText, wholeNumber } from "@/lib/schemas/f
 export const MAX_PRODUCT_IMAGES = 8
 export const MAX_OPTION_GROUPS = 10
 export const MAX_OPTIONS_PER_GROUP = 30
+export const MAX_BUNDLE_ITEMS = 20
+export const MAX_STOCK = 100_000
 
 export const categorySchema = z.object({
   id: z.guid().nullable(), // null for a new category
@@ -52,6 +54,27 @@ export const productSchema = z
     is_active: z.boolean(),
     internal_notes: optionalText(2000),
     option_groups: z.array(optionGroupSchema).max(MAX_OPTION_GROUPS),
+    has_stock: z.boolean(), // off: always made to order
+    stock_qty: z.string(),
+    // The count the form opened with. Orders move the stock meanwhile, so an untouched count is
+    // not written back, and a changed one only replaces the count she was looking at.
+    stock_was: z.int().min(0).nullable(),
+    backorder: z.boolean(),
+    is_bundle: z.boolean(),
+    bundle_items: z
+      .array(z.object({ product_id: z.guid(), qty: wholeNumber(1, 100) }))
+      .max(MAX_BUNDLE_ITEMS, `الحد ${MAX_BUNDLE_ITEMS} منتجاً في العلبة.`),
+  })
+  .superRefine((product, ctx) => {
+    if (product.has_stock && !product.is_custom_quote) {
+      const count = wholeNumber(0, MAX_STOCK).safeParse(product.stock_qty)
+      if (!count.success) {
+        ctx.addIssue({ code: "custom", path: ["stock_qty"], message: count.error.issues[0].message })
+      }
+    }
+    if (product.is_bundle && product.bundle_items.length === 0) {
+      ctx.addIssue({ code: "custom", path: ["bundle_items"], message: "اختاري ما في العلبة." })
+    }
   })
   .refine((p) => p?.is_custom_quote !== false || p.base_price !== 0, {
     path: ["base_price"],
@@ -77,6 +100,13 @@ export const productSchema = z
     })
   })
 export type ProductValues = z.input<typeof productSchema>
+
+// A quick count change from the product list. from: the count on screen.
+export const stockSchema = z.object({
+  id: z.guid(),
+  from: z.int().min(0).max(MAX_STOCK),
+  to: z.int().min(0).max(MAX_STOCK),
+})
 
 export const imageUploadSchema = z.object({
   productId: z.guid(),

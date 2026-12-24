@@ -3,7 +3,7 @@
 // the only place that prices anything: this schema carries ids, quantities and customer input.
 import * as z from "zod/mini"
 
-import { isValidPhoneDZ, normalizePhoneDZ } from "@/lib/format"
+import { isValidPhoneDZ, normalizePhoneDZ, toWesternDigits } from "@/lib/format"
 import type { CreateOrderPayload } from "@/lib/rpc-types"
 import { MAX_UPLOAD_BYTES, MAX_UPLOADS_PER_ORDER, UPLOAD_KINDS, UPLOAD_LIMITS } from "@/lib/uploads"
 
@@ -31,6 +31,7 @@ export const MESSAGES = {
   photoDescription: "اكتبي وصفاً قصيراً لما تريدين.",
   photoDescriptionShort: "أضيفي تفصيلاً أكثر من فضلكِ.",
   photoDescriptionLong: "الوصف طويل جداً. اختصريه.",
+  couponCode: "يتكوّن الكود من 3 إلى 20 حرفاً لاتينياً أو رقماً.",
 } as const
 
 export const orderLineSchema = z.object({
@@ -110,6 +111,16 @@ export const photoRequestSchema = z.object({
     ),
 })
 
+// What she types, as the codes are stored: capitals and digits, no spaces or pasted marks.
+export function normalizeCoupon(input: string): string {
+  return toWesternDigits(input)
+    .replace(/[\s\-\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .toUpperCase()
+}
+
+const COUPON_CODE = /^[A-Z0-9]{3,20}$/
+export const isCouponCode = (code: string) => COUPON_CODE.test(code)
+
 const orderShape = {
   // One per draft: a double submit returns the order already created.
   idempotency_key: z.string().check(z.minLength(8), z.maxLength(100)),
@@ -120,6 +131,7 @@ const orderShape = {
   delivery: deliverySchema,
   wedding: weddingSchema,
   notes: z.string().check(z.trim(), z.maxLength(1000, MESSAGES.tooLong)),
+  coupon_code: z.string().check(z.regex(/^([A-Z0-9]{3,20})?$/, MESSAGES.couponCode)), // "": none
 }
 
 // Something to order: a product, a photo request, or both.
@@ -165,6 +177,8 @@ export const submitOrderSchema = z
   .object({
     ...orderShape,
     honeypot: z.string().check(z.maxLength(500)),
+    // The total on her screen. The database compares it with its own and never prices with it.
+    expected_total: z.nullable(z.int().check(z.minimum(0))),
     uploads: z
       .array(uploadRequestSchema)
       .check(z.maxLength(MAX_UPLOADS_PER_ORDER), z.refine(withinLimits)),
@@ -195,7 +209,16 @@ export const confirmUploadsSchema = z.object({
 
 export type ConfirmUploadsInput = z.input<typeof confirmUploadsSchema>
 
-export function toCreateOrderPayload(order: ValidOrder): CreateOrderPayload {
+export const couponCheckSchema = z.object({
+  code: z.string().check(z.regex(COUPON_CODE)),
+  items: z.array(orderLineSchema).check(z.minLength(1), z.maxLength(MAX_LINES)),
+})
+
+export type CouponCheckInput = z.input<typeof couponCheckSchema>
+
+export function toCreateOrderPayload(
+  order: ValidOrder & { expected_total: number | null }
+): CreateOrderPayload {
   const { customer, delivery, wedding } = order
   return {
     idempotency_key: order.idempotency_key,
@@ -222,5 +245,7 @@ export function toCreateOrderPayload(order: ValidOrder): CreateOrderPayload {
       : undefined,
     items: order.items.map(({ product_id, qty, option_ids }) => ({ product_id, qty, option_ids })),
     photo_request: order.photo_request ? { description: order.photo_request.description } : null,
+    coupon_code: order.coupon_code || null,
+    expected_total: order.expected_total,
   }
 }

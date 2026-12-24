@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { ReturnedStock, ReviewRequest } from "@/components/admin/orders/detail/after-delivery"
 import { CustomerSection } from "@/components/admin/orders/detail/customer-section"
 import { DeliverySection } from "@/components/admin/orders/detail/delivery-section"
 import { DetailsSection } from "@/components/admin/orders/detail/details-section"
@@ -86,6 +87,24 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
               isQuote={order.is_quote}
               handDelivery={handDelivery}
             />
+            {order.status === "delivered" && (
+              <ReviewRequest
+                name={order.customer_name}
+                phone={order.customer_phone}
+                reference={order.ref}
+                token={order.review_token}
+                reviewCount={detail.reviewCount}
+              />
+            )}
+            {order.status === "returned" && (
+              <ReturnedStock
+                items={detail.items.flatMap((item) =>
+                  item.product_id && item.stock_taken > 0
+                    ? [{ id: item.id, productId: item.product_id, name: item.name_snapshot, pieces: item.stock_taken }]
+                    : []
+                )}
+              />
+            )}
             <CustomerSection
               customerId={order.customer_id}
               customer={{
@@ -120,6 +139,7 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
               depositPercent={depositPercent}
               closed={isClosingStatus(order.status)}
               unpriced={unpriced}
+              couponCode={order.coupon_code}
             />
             <PaymentsSection
               payments={detail.payments}

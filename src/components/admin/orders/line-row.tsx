@@ -1,4 +1,4 @@
-import { ChevronLeft } from "lucide-react"
+import { ChevronLeft, PackageCheck } from "lucide-react"
 
 import { Money } from "@/components/money"
 import { formatNumber } from "@/lib/format"
@@ -22,9 +22,27 @@ export function LineRow({ line, onClick }: { line: DraftLine; onClick: () => voi
           {!line.unpriced && (
             <>
               ، سعر القطعة: <Money amount={line.display_price} />
+              {line.list_price !== null && (
+                <>
+                  {" "}
+                  <s>
+                    <span className="sr-only">قبل التخفيض </span>
+                    <Money amount={line.list_price} />
+                  </s>
+                </>
+              )}
             </>
           )}
         </span>
+        {line.promotion_name && (
+          <span className="block text-sm text-muted-foreground">ضمن «{line.promotion_name}»</span>
+        )}
+        {line.stock_taken > 0 && (
+          <span className="flex items-center gap-1.5 text-sm text-success">
+            <PackageCheck aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            من القطع الجاهزة
+          </span>
+        )}
       </span>
       <span className="shrink-0 text-end">
         {line.unpriced ? (
